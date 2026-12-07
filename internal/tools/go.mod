@@ -1,4 +1,4 @@
-module github.com/flc1125/go-yuque/tools
+module github.com/flc1125/go-yuque/internal/tools
 
 go 1.26.0
 

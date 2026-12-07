@@ -11,7 +11,7 @@ import (
 
 const boardsPath = "yfm/boards"
 
-type boardService struct {
+type BoardService struct {
 	client *Client
 }
 
@@ -88,8 +88,8 @@ type BoardSummary struct {
 	HasSearch   bool           `json:"has_search"`
 }
 
-// GetBoard fetches a structured board from a document.
-func (s *boardService) GetBoard(ctx context.Context, request *GetBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
+// Get fetches a structured board from a document.
+func (s *BoardService) Get(ctx context.Context, request *GetBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
 	if request == nil || request.Source == "" {
 		return nil, nil, errors.New("board src is required")
 	}
@@ -103,8 +103,8 @@ func (s *boardService) GetBoard(ctx context.Context, request *GetBoardRequest, o
 	return execute[*BoardResponse](ctx, s.client, http.MethodGet, boardsPath, query, opts)
 }
 
-// CreateBoard inserts a structured board into a document.
-func (s *boardService) CreateBoard(ctx context.Context, request *CreateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
+// Create inserts a structured board into a document.
+func (s *BoardService) Create(ctx context.Context, request *CreateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("board creation request is required")
 	}
@@ -119,8 +119,8 @@ func (s *boardService) CreateBoard(ctx context.Context, request *CreateBoardRequ
 	return execute[*BoardResponse](ctx, s.client, http.MethodPost, boardsPath, request, opts)
 }
 
-// UpdateBoard replaces the DSL of a structured board in a document.
-func (s *boardService) UpdateBoard(ctx context.Context, request *UpdateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
+// Update replaces the DSL of a structured board in a document.
+func (s *BoardService) Update(ctx context.Context, request *UpdateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
 	if request == nil || request.Source == "" {
 		return nil, nil, errors.New("board src is required")
 	}

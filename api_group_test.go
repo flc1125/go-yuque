@@ -33,26 +33,26 @@ func TestGroupService_MembershipRoutes(t *testing.T) {
 		}
 	}))
 
-	groups, _, err := client.UserService.GetUserGroups(ctx, int64(52),
-		&GroupListRequest{Role: new(GroupRoleAdmin), Offset: new(100)})
+	groups, _, err := client.Users.ListGroups(ctx, AccountByID(52),
+		&ListMembershipOptions{Role: new(GroupRoleAdmin), Offset: new(100)})
 	require.NoError(t, err)
-	require.Len(t, groups, 1)
-	assert.Equal(t, 7, groups[0].MembersCount)
+	require.Len(t, groups.Items, 1)
+	assert.Equal(t, 7, groups.Items[0].MembersCount)
 
-	members, _, err := client.GroupService.GetGroupMembers(ctx, groups[0].Login,
-		&GroupListRequest{Role: new(GroupRoleReadOnly)})
+	members, _, err := client.Groups.ListMembers(ctx, AccountByLogin(groups.Items[0].Login),
+		&ListMembershipOptions{Role: new(GroupRoleReadOnly)})
 	require.NoError(t, err)
-	require.Len(t, members, 1)
-	assert.Equal(t, GroupRoleReadOnly, members[0].Role)
+	require.Len(t, members.Items, 1)
+	assert.Equal(t, GroupRoleReadOnly, members.Items[0].Role)
 
-	updated, _, err := client.GroupService.UpdateGroupMember(ctx, "team", members[0].UserID,
+	updated, _, err := client.Groups.UpdateMember(ctx, AccountByLogin("team"), AccountByID(members.Items[0].UserID),
 		&UpdateGroupMemberRequest{Role: new(GroupRoleAdmin)})
 	require.NoError(t, err)
 	assert.Equal(t, GroupRoleAdmin, updated.Role)
 	require.NotNil(t, updated.User)
-	assert.Equal(t, 52, updated.User.ID)
+	assert.Equal(t, int64(52), updated.User.ID)
 
-	deleted, _, err := client.GroupService.DeleteGroupMember(ctx, groups[0].ID, "writer")
+	deleted, _, err := client.Groups.DeleteMember(ctx, AccountByID(groups.Items[0].ID), AccountByLogin("writer"))
 	require.NoError(t, err)
-	assert.Equal(t, "52", deleted.UserID.String())
+	assert.Equal(t, int64(52), deleted.UserID)
 }

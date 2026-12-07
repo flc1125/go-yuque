@@ -1,6 +1,6 @@
 package yuque
 
-// DocType 文档类型 (Doc:普通文档, Sheet:表格, Thread:话题, Board:图集, Table:数据表)
+// DocType 文档类型 (Document:普通文档, Sheet:表格, Thread:话题, Board:图集, Table:数据表)
 type DocType string
 
 const (
@@ -31,12 +31,12 @@ const (
 	DocFormatLakeSheet DocFormat = "lakesheet" // 语雀表格
 )
 
-// BookType 类型 (Book:文档, Design:图集, Sheet:表格, Resource:资源)
-type BookType string
+// RepositoryType 类型 (Repository:文档, Design:图集, Sheet:表格, Resource:资源)
+type RepositoryType string
 
 const (
-	BookTypeBook     BookType = "Book"     // 文档
-	BookTypeDesign   BookType = "Design"   // 图集
-	BookTypeSheet    BookType = "Sheet"    // 表格
-	BookTypeResource BookType = "Resource" // 资源
+	RepositoryTypeBook     RepositoryType = "Book"     // 文档
+	RepositoryTypeDesign   RepositoryType = "Design"   // 图集
+	RepositoryTypeSheet    RepositoryType = "Sheet"    // 表格
+	RepositoryTypeResource RepositoryType = "Resource" // 资源
 )

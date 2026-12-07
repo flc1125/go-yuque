@@ -14,25 +14,25 @@ func TestRepoService_OwnerRoutes(t *testing.T) {
 	tests := []struct {
 		name   string
 		path   string
-		list   func(*repoService, *GetReposRequest) ([]*Book, *Response, error)
-		create func(*repoService, *CreateRepoRequest) (*Book, *Response, error)
+		list   func(*RepoService, *ListReposOptions) (*Page[*Repository], *Response, error)
+		create func(*RepoService, CreateRepoRequest) (*Repository, *Response, error)
 	}{
 		{
 			name: "personal", path: "/users/17/repos",
-			list: func(s *repoService, query *GetReposRequest) ([]*Book, *Response, error) {
-				return s.GetUserRepos(ctx, int64(17), query)
+			list: func(s *RepoService, query *ListReposOptions) (*Page[*Repository], *Response, error) {
+				return s.ListForUser(ctx, AccountByID(17), query)
 			},
-			create: func(s *repoService, input *CreateRepoRequest) (*Book, *Response, error) {
-				return s.CreateUserRepo(ctx, int64(17), input)
+			create: func(s *RepoService, input CreateRepoRequest) (*Repository, *Response, error) {
+				return s.CreateForUser(ctx, AccountByID(17), input)
 			},
 		},
 		{
 			name: "team", path: "/groups/team/repos",
-			list: func(s *repoService, query *GetReposRequest) ([]*Book, *Response, error) {
-				return s.GetGroupRepos(ctx, "team", query)
+			list: func(s *RepoService, query *ListReposOptions) (*Page[*Repository], *Response, error) {
+				return s.ListForGroup(ctx, AccountByLogin("team"), query)
 			},
-			create: func(s *repoService, input *CreateRepoRequest) (*Book, *Response, error) {
-				return s.CreateGroupRepo(ctx, "team", input)
+			create: func(s *RepoService, input CreateRepoRequest) (*Repository, *Response, error) {
+				return s.CreateForGroup(ctx, AccountByLogin("team"), input)
 			},
 		},
 	}
@@ -57,18 +57,18 @@ func TestRepoService_OwnerRoutes(t *testing.T) {
 					w.WriteHeader(http.StatusBadRequest)
 				}
 			}))
-			books, _, err := tt.list(client.RepoService, &GetReposRequest{
-				Offset: new(0), Limit: new(5), Type: BookTypeBook, FilterByAbility: "create_doc",
+			books, _, err := tt.list(client.Repos, &ListReposOptions{
+				Offset: new(0), Limit: new(5), Type: RepositoryTypeBook, FilterByAbility: "create_doc",
 			})
 			require.NoError(t, err)
-			require.Len(t, books, 1)
-			_, _, err = tt.create(client.RepoService, &CreateRepoRequest{Name: "Guides"})
+			require.Len(t, books.Items, 1)
+			_, _, err = tt.create(client.Repos, CreateRepoRequest{Name: "Guides"})
 			require.ErrorContains(t, err, "slug")
-			book, _, err := tt.create(client.RepoService, &CreateRepoRequest{
+			book, _, err := tt.create(client.Repos, CreateRepoRequest{
 				Name: "Guides", Slug: "guides", Public: new(AccessTypePrivate), EnhancedPrivacy: new(false),
 			})
 			require.NoError(t, err)
-			assert.Equal(t, books[0].ID, book.ID)
+			assert.Equal(t, books.Items[0].ID, book.ID)
 		})
 	}
 }
@@ -76,11 +76,11 @@ func TestRepoService_OwnerRoutes(t *testing.T) {
 func TestRepoService_RepositoryRoutes(t *testing.T) {
 	tests := []struct {
 		name string
-		id   any
+		id   RepoRef
 		path string
 	}{
-		{"numeric ID", int64(11), "/repos/11"},
-		{"namespace", "team/guides", "/repos/team/guides"},
+		{"numeric ID", RepoByID(11), "/repos/11"},
+		{"namespace", RepoBySlug("team", "guides"), "/repos/team/guides"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -101,18 +101,18 @@ func TestRepoService_RepositoryRoutes(t *testing.T) {
 					w.WriteHeader(http.StatusBadRequest)
 				}
 			}))
-			book, _, err := client.RepoService.GetRepo(ctx, tt.id)
+			book, _, err := client.Repos.Get(ctx, tt.id)
 			require.NoError(t, err)
 			assert.Equal(t, "toc", book.TocYML)
 
-			book, _, err = client.RepoService.UpdateRepo(ctx, tt.id,
+			book, _, err = client.Repos.Update(ctx, tt.id,
 				&UpdateRepoRequest{Public: new(AccessTypePrivate), TOC: new("- [Guide](guide)")})
 			require.NoError(t, err)
-			assert.Equal(t, 11, book.ID)
+			assert.Equal(t, int64(11), book.ID)
 
-			book, _, err = client.RepoService.DeleteRepo(ctx, tt.id)
+			book, _, err = client.Repos.Delete(ctx, tt.id)
 			require.NoError(t, err)
-			assert.Equal(t, 11, book.ID)
+			assert.Equal(t, int64(11), book.ID)
 		})
 	}
 }

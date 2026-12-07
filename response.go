@@ -16,9 +16,9 @@ type Response struct {
 
 // Meta contains pagination information returned by Yuque.
 type Meta struct {
-	Total    int `json:"total,omitempty"`
-	PageNo   int `json:"pageNo,omitempty"`
-	PageSize int `json:"pageSize,omitempty"`
+	Total    *int `json:"total,omitempty"`
+	PageNo   *int `json:"pageNo,omitempty"`
+	PageSize *int `json:"pageSize,omitempty"`
 }
 
 type envelope struct {

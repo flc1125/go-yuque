@@ -49,7 +49,7 @@ func TestClient_BlocksCrossOriginRedirectDuringReadRetries(t *testing.T) {
 
 	client, err := NewClient(apiToken, WithBaseURL(primary.URL))
 	require.NoError(t, err)
-	_, resp, err := client.UserService.Hello(ctx)
+	_, resp, err := client.Users.Ping(ctx)
 	require.ErrorIs(t, err, ErrUnsafeRedirect)
 	require.NotNil(t, resp)
 	assert.Equal(t, http.StatusFound, resp.StatusCode)
@@ -70,7 +70,7 @@ func TestClient_RetriesReadsUsingCustomClient(t *testing.T) {
 	retrying, err := NewClient(apiToken, WithBaseURL(client.baseURL.String()),
 		WithHTTPClient(custom), WithRetryPolicy(RetryPolicy{MaxRetries: 1}))
 	require.NoError(t, err)
-	_, _, err = retrying.UserService.Hello(ctx)
+	_, _, err = retrying.Users.Ping(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, int32(2), calls.Load())
 	assert.Nil(t, custom.CheckRedirect)
@@ -85,6 +85,6 @@ func TestClient_UsesConfiguredTimeout(t *testing.T) {
 	t.Cleanup(server.Close)
 	client, err := NewClient(apiToken, WithBaseURL(server.URL), WithTimeout(50*time.Millisecond))
 	require.NoError(t, err)
-	_, _, err = client.UserService.Hello(ctx)
+	_, _, err = client.Users.Ping(ctx)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }

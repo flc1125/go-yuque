@@ -17,10 +17,10 @@ func TestStatisticService_GetGroupStatistics(t *testing.T) {
 		_, _ = w.Write(loadData(t, "internal/testdata/api/statistic/get_group_statistics.json"))
 	}))
 
-	resp, _, err := client.StatisticService.GetGroupStatistics(ctx, "group_name")
+	resp, _, err := client.Statistics.Summary(ctx, AccountByLogin("group_name"))
 	require.NoError(t, err)
 
-	assert.Equal(t, &GetGroupStatisticsResponse{
+	assert.Equal(t, &GroupStatistics{
 		BizDate:                "20250301",
 		UserID:                 1781111,
 		OrganizationID:         35111,
@@ -94,33 +94,34 @@ func TestStatisticService_DetailedReports(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 		}
 	}))
-	service := client.StatisticService
-	summary, _, err := service.GetGroupStatistics(ctx, int64(42))
+	service := client.Statistics
+	summary, _, err := service.Summary(ctx, AccountByID(42))
 	require.NoError(t, err)
 	assert.Equal(t, "20261207", summary.BizDate)
-	assert.Equal(t, 26, summary.MemberCount)
+	assert.Equal(t, int64(26), summary.MemberCount)
 	assert.InDelta(t, 1.7, summary.Baike, 1e-9)
 
-	members, _, err := service.GetGroupMemberStatistics(ctx, 42, &GetStatisticsRequest{
+	members, _, err := service.ListMembers(ctx, AccountByID(42), &ListStatisticsOptions{
 		Range: new(StatisticRange30Days), Page: new(2), Limit: new(10),
 		SortField: "write_doc_count", SortOrder: StatisticSortAscending,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 24, members.Total)
-	require.Len(t, members.Members, 1)
-	assert.Equal(t, "7", members.Members[0].UserID.String())
-	assert.Equal(t, "8", members.Members[0].WriteDocCount.String())
+	assert.Equal(t, new(24), members.Total)
+	require.Len(t, members.Items, 1)
+	assert.Equal(t, int64(7), members.Items[0].UserID)
+	assert.Equal(t, int64(8), members.Items[0].WriteDocCount)
 
-	books, _, err := service.GetGroupBookStatistics(ctx, "team", &GetStatisticsRequest{Name: "Guide"})
+	books, _, err := service.ListRepos(ctx, AccountByLogin("team"), &ListStatisticsOptions{Name: "Guide"})
 	require.NoError(t, err)
-	require.Len(t, books.Books, 1)
-	assert.Equal(t, "49", books.Books[0].BookID.String())
+	require.Len(t, books.Items, 1)
+	assert.Equal(t, int64(49), books.Items[0].RepoID)
+	assert.InDelta(t, 0.25, books.Items[0].LikeRankRate, 1e-9)
 
-	docs, _, err := service.GetGroupDocStatistics(ctx, "team", &GetDocStatisticsRequest{
-		GetStatisticsRequest: GetStatisticsRequest{Range: new(StatisticRangeAll), SortField: "created_at"},
-		BookID:               new(int64(49)),
+	docs, _, err := service.ListDocs(ctx, AccountByLogin("team"), &ListDocStatisticsOptions{
+		ListStatisticsOptions: ListStatisticsOptions{Range: new(StatisticRangeAll), SortField: "created_at"},
+		RepoID:                new(int64(49)),
 	})
 	require.NoError(t, err)
-	require.Len(t, docs.Docs, 1)
-	assert.Equal(t, "9007199254740993", docs.Docs[0].ReadCount.String())
+	require.Len(t, docs.Items, 1)
+	assert.Equal(t, int64(9007199254740993), docs.Items[0].ReadCount)
 }

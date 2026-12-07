@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 )
 
-type noteService struct {
+type NoteService struct {
 	client *Client
 }
 
@@ -47,16 +48,16 @@ type NoteContent struct {
 	DocDynamicData []json.RawMessage `json:"doc_dynamic_data,omitempty"`
 }
 
-type GetNotesRequest struct {
+type ListNotesOptions struct {
 	Status *int `url:"status,omitempty"`
 	Page   *int `url:"page,omitempty"`
 	Limit  *int `url:"limit,omitempty"`
 }
 
-type GetNotesResponse struct {
-	PinNotes []*Note `json:"pin_notes"`
-	Notes    []*Note `json:"notes"`
-	HasMore  bool    `json:"has_more"`
+// NotePage keeps pinned notes separate from the ordinary list.
+type NotePage struct {
+	Page[*Note]
+	Pinned []*Note
 }
 
 type CreateNoteRequest struct {
@@ -76,34 +77,42 @@ type UpdateNoteRequest struct {
 	Status   *int   `json:"status,omitempty"`
 }
 
-// GetNotes returns pinned and ordinary notes for the current user.
-func (s *noteService) GetNotes(ctx context.Context, request *GetNotesRequest, opts ...RequestOption) (*GetNotesResponse, *Response, error) {
-	return execute[*GetNotesResponse](ctx, s.client, http.MethodGet, "notes", request, opts)
+// List returns pinned and ordinary notes for the current user.
+func (s *NoteService) List(ctx context.Context, request *ListNotesOptions, opts ...RequestOption) (*NotePage, *Response, error) {
+	type result struct {
+		Pinned  []*Note `json:"pin_notes"`
+		Notes   []*Note `json:"notes"`
+		HasMore *bool   `json:"has_more"`
+	}
+	data, resp, err := execute[result](ctx, s.client, http.MethodGet, "notes", request, opts)
+	if err != nil {
+		return nil, resp, err
+	}
+	page := pageOf(data.Notes, resp)
+	page.HasMore = data.HasMore
+	return &NotePage{Page: *page, Pinned: data.Pinned}, resp, nil
 }
 
-// GetNote fetches a short note by ID.
-func (s *noteService) GetNote(ctx context.Context, noteID any, opts ...RequestOption) (*Note, *Response, error) {
-	id, err := pathID(noteID)
+// Get fetches a short note by ID.
+func (s *NoteService) Get(ctx context.Context, noteID int64, opts ...RequestOption) (*Note, *Response, error) {
+	id, err := numericSegment(noteID)
 	if err != nil {
 		return nil, nil, err
 	}
 	return execute[*Note](ctx, s.client, http.MethodGet, "notes/"+id, nil, opts)
 }
 
-// CreateNote creates a short note from Markdown.
-func (s *noteService) CreateNote(ctx context.Context, request *CreateNoteRequest, opts ...RequestOption) (*CreateNoteResponse, *Response, error) {
-	if request == nil {
-		return nil, nil, errors.New("note creation request is required")
-	}
+// Create creates a short note from Markdown.
+func (s *NoteService) Create(ctx context.Context, request CreateNoteRequest, opts ...RequestOption) (*CreateNoteResponse, *Response, error) {
 	return execute[*CreateNoteResponse](ctx, s.client, http.MethodPost, "notes", request, opts)
 }
 
-// UpdateNote updates a short note's source, HTML, abstract, and optional status.
-func (s *noteService) UpdateNote(ctx context.Context, noteID any, request *UpdateNoteRequest, opts ...RequestOption) (*Note, *Response, error) {
+// Update updates a short note's source, HTML, abstract, and optional status.
+func (s *NoteService) Update(ctx context.Context, noteID int64, request *UpdateNoteRequest, opts ...RequestOption) (*Note, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("note update request is required")
 	}
-	id, err := pathID(noteID)
+	id, err := numericSegment(noteID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -111,5 +120,11 @@ func (s *noteService) UpdateNote(ctx context.Context, noteID any, request *Updat
 		Note *Note `json:"data"`
 	}
 	data, resp, err := execute[result](ctx, s.client, http.MethodPut, "notes/"+id, request, opts)
-	return data.Note, resp, err
+	if err != nil {
+		return nil, resp, err
+	}
+	if data.Note == nil {
+		return nil, resp, fmt.Errorf("%w: missing updated note", ErrInvalidResponse)
+	}
+	return data.Note, resp, nil
 }

@@ -35,25 +35,35 @@ func TestNoteService_Routes(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 		}
 	}))
-	service := client.NoteService
-	page, _, err := service.GetNotes(ctx, &GetNotesRequest{Status: new(0), Page: new(2), Limit: new(10)})
+	service := client.Notes
+	page, _, err := service.List(ctx, &ListNotesOptions{Status: new(0), Page: new(2), Limit: new(10)})
 	require.NoError(t, err)
-	require.Len(t, page.Notes, 1)
-	require.Len(t, page.PinNotes, 1)
-	assert.True(t, page.HasMore)
+	require.Len(t, page.Items, 1)
+	require.Len(t, page.Pinned, 1)
+	assert.Equal(t, new(true), page.HasMore)
 
-	created, _, err := service.CreateNote(ctx, &CreateNoteRequest{Body: "# Title"})
+	created, _, err := service.Create(ctx, CreateNoteRequest{Body: "# Title"})
 	require.NoError(t, err)
-	assert.Equal(t, page.Notes[0].ID, created.ID)
+	assert.Equal(t, page.Items[0].ID, created.ID)
 
-	note, _, err := service.GetNote(ctx, created.ID)
+	note, _, err := service.Get(ctx, created.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "# Title", note.Content.Source)
 	assert.Nil(t, note.DeletedAt)
 
-	note, _, err = service.UpdateNote(ctx, note.ID, &UpdateNoteRequest{
+	note, _, err = service.Update(ctx, note.ID, &UpdateNoteRequest{
 		Source: "new", HTML: "<p>new</p>", Abstract: "new", Status: new(0),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "new", note.Content.Source)
+}
+
+func TestNoteService_RejectsMissingUpdatedNote(t *testing.T) {
+	client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"data":{"data":null}}`) //nolint:errcheck
+	}))
+	note, resp, err := client.Notes.Update(ctx, 3, &UpdateNoteRequest{})
+	require.ErrorIs(t, err, ErrInvalidResponse)
+	require.NotNil(t, resp)
+	assert.Nil(t, note)
 }

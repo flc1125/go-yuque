@@ -33,14 +33,13 @@ type Client struct {
 	httpClient *http.Client
 
 	// Services provide access to the different parts of the Yuque API.
-	UserService      *userService
-	GroupService     *groupService
-	SearchService    *searchService
-	RepoService      *repoService
-	DocService       *docService
-	NoteService      *noteService
-	BoardService     *boardService
-	StatisticService *statisticService
+	Users      *UserService
+	Groups     *GroupService
+	Repos      *RepoService
+	Docs       *DocService
+	Notes      *NoteService
+	Boards     *BoardService
+	Statistics *StatisticsService
 }
 
 // NewClient returns a new Yuque API client authenticated with a token.
@@ -66,14 +65,13 @@ func NewClient(token string, opts ...ClientOption) (*Client, error) {
 		userAgent:  config.userAgent,
 		httpClient: config.makeHTTPClient(),
 	}
-	c.UserService = &userService{c}
-	c.GroupService = &groupService{c}
-	c.SearchService = &searchService{c}
-	c.RepoService = &repoService{c}
-	c.DocService = &docService{c}
-	c.NoteService = &noteService{c}
-	c.BoardService = &boardService{c}
-	c.StatisticService = &statisticService{c}
+	c.Users = &UserService{c}
+	c.Groups = &GroupService{c}
+	c.Repos = &RepoService{c}
+	c.Docs = &DocService{c}
+	c.Notes = &NoteService{c}
+	c.Boards = &BoardService{c}
+	c.Statistics = &StatisticsService{c}
 	return c, nil
 }
 

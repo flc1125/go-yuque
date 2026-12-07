@@ -31,26 +31,29 @@ func TestSearchService_Search(t *testing.T) {
 	}))
 
 	request := SearchRequest{Query: "中文 guide", Scope: "team/guides", Page: new(3), Creator: "author"}
-	_, _, err := client.SearchService.Search(ctx, &request)
+	_, _, err := client.Search(ctx, &request)
 	require.ErrorContains(t, err, "search type")
 
 	request.Type = SearchTypeDoc
-	results, _, err := client.SearchService.Search(ctx, &request)
+	results, metaResponse, err := client.Search(ctx, &request)
 	require.NoError(t, err)
-	require.Len(t, results.Results, 1)
-	require.NotNil(t, results.Meta)
-	assert.Equal(t, Meta{Total: 43, PageNo: 3, PageSize: 20}, *results.Meta)
-	doc, err := results.Results[0].Document()
+	require.Len(t, results.Items, 1)
+	require.NotNil(t, metaResponse.Meta)
+	assert.Equal(t, Meta{Total: new(43), PageNo: new(3), PageSize: new(20)}, *metaResponse.Meta)
+	assert.Equal(t, new(43), results.Total)
+	assert.Equal(t, new(3), results.Number)
+	assert.Equal(t, new(20), results.Size)
+	doc, err := results.Items[0].Document()
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	assert.Equal(t, DocTypeHTMLDoc, doc.Type)
 	assert.Equal(t, 1, doc.Status)
 
 	request.Type = SearchTypeRepo
-	results, _, err = client.SearchService.Search(ctx, &request)
+	results, _, err = client.Search(ctx, &request)
 	require.NoError(t, err)
-	require.Len(t, results.Results, 1)
-	book, err := results.Results[0].Repository()
+	require.Len(t, results.Items, 1)
+	book, err := results.Items[0].Repository()
 	require.NoError(t, err)
 	require.NotNil(t, book)
 	assert.Equal(t, "team/guides", book.Namespace)

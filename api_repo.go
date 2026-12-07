@@ -7,36 +7,36 @@ import (
 	"time"
 )
 
-type repoService struct {
+type RepoService struct {
 	client *Client
 }
 
-type Book struct {
-	ID               int        `json:"id"`
-	Type             BookType   `json:"type"`
-	Slug             string     `json:"slug"`
-	Name             string     `json:"name"`
-	UserID           int        `json:"user_id"`
-	Description      string     `json:"description"`
-	TocYML           string     `json:"toc_yml"`
-	CreatorID        int        `json:"creator_id"`
-	Public           AccessType `json:"public"`
-	ItemsCount       int        `json:"items_count"`
-	LikesCount       int        `json:"likes_count"`
-	WatchesCount     int        `json:"watches_count"`
-	ContentUpdatedAt time.Time  `json:"content_updated_at"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	Namespace        string     `json:"namespace"`
-	User             *User      `json:"user"`
+type Repository struct {
+	ID               int64          `json:"id"`
+	Type             RepositoryType `json:"type"`
+	Slug             string         `json:"slug"`
+	Name             string         `json:"name"`
+	UserID           int64          `json:"user_id"`
+	Description      string         `json:"description"`
+	TocYML           string         `json:"toc_yml"`
+	CreatorID        int64          `json:"creator_id"`
+	Public           AccessType     `json:"public"`
+	ItemsCount       int            `json:"items_count"`
+	LikesCount       int            `json:"likes_count"`
+	WatchesCount     int            `json:"watches_count"`
+	ContentUpdatedAt time.Time      `json:"content_updated_at"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
+	Namespace        string         `json:"namespace"`
+	User             *User          `json:"user"`
 }
 
-// GetReposRequest filters and paginates a user's or team's repositories.
-type GetReposRequest struct {
-	Offset          *int     `url:"offset,omitempty"`
-	Limit           *int     `url:"limit,omitempty"`
-	Type            BookType `url:"type,omitempty"`
-	FilterByAbility string   `url:"filterByAbility,omitempty"`
+// ListReposOptions filters and paginates a user's or team's repositories.
+type ListReposOptions struct {
+	Offset          *int           `url:"offset,omitempty"`
+	Limit           *int           `url:"limit,omitempty"`
+	Type            RepositoryType `url:"type,omitempty"`
+	FilterByAbility string         `url:"filterByAbility,omitempty"`
 }
 
 // CreateRepoRequest describes a new knowledge repository.
@@ -58,77 +58,77 @@ type UpdateRepoRequest struct {
 	TOC *string `json:"toc,omitempty"`
 }
 
-// GetUserRepos lists repositories owned by a user identified by login or ID.
-func (s *repoService) GetUserRepos(ctx context.Context, user any, request *GetReposRequest, opts ...RequestOption) ([]*Book, *Response, error) {
+// ListForUser lists repositories owned by a user identified by login or ID.
+func (s *RepoService) ListForUser(ctx context.Context, user AccountRef, request *ListReposOptions, opts ...RequestOption) (*Page[*Repository], *Response, error) {
 	return s.getOwnerRepos(ctx, "users", user, request, opts)
 }
 
-// GetGroupRepos lists repositories owned by a team identified by login or ID.
-func (s *repoService) GetGroupRepos(ctx context.Context, group any, request *GetReposRequest, opts ...RequestOption) ([]*Book, *Response, error) {
+// ListForGroup lists repositories owned by a team identified by login or ID.
+func (s *RepoService) ListForGroup(ctx context.Context, group AccountRef, request *ListReposOptions, opts ...RequestOption) (*Page[*Repository], *Response, error) {
 	return s.getOwnerRepos(ctx, "groups", group, request, opts)
 }
 
-func (s *repoService) getOwnerRepos(ctx context.Context, ownerType string, owner any, request *GetReposRequest, opts []RequestOption) ([]*Book, *Response, error) {
+func (s *RepoService) getOwnerRepos(ctx context.Context, ownerType string, owner AccountRef, request *ListReposOptions, opts []RequestOption) (*Page[*Repository], *Response, error) {
 	path, err := ownerReposPath(ownerType, owner)
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[[]*Book](ctx, s.client, http.MethodGet, path, request, opts)
+	return listPage[*Repository](ctx, s.client, path, request, opts)
 }
 
-// CreateUserRepo creates a repository owned by the given user.
-func (s *repoService) CreateUserRepo(ctx context.Context, user any, request *CreateRepoRequest, opts ...RequestOption) (*Book, *Response, error) {
+// CreateForUser creates a repository owned by the given user.
+func (s *RepoService) CreateForUser(ctx context.Context, user AccountRef, request CreateRepoRequest, opts ...RequestOption) (*Repository, *Response, error) {
 	return s.createOwnerRepo(ctx, "users", user, request, opts)
 }
 
-// CreateGroupRepo creates a repository owned by the given team.
-func (s *repoService) CreateGroupRepo(ctx context.Context, group any, request *CreateRepoRequest, opts ...RequestOption) (*Book, *Response, error) {
+// CreateForGroup creates a repository owned by the given team.
+func (s *RepoService) CreateForGroup(ctx context.Context, group AccountRef, request CreateRepoRequest, opts ...RequestOption) (*Repository, *Response, error) {
 	return s.createOwnerRepo(ctx, "groups", group, request, opts)
 }
 
-func (s *repoService) createOwnerRepo(ctx context.Context, ownerType string, owner any, request *CreateRepoRequest, opts []RequestOption) (*Book, *Response, error) {
-	if request == nil || request.Name == "" || request.Slug == "" {
+func (s *RepoService) createOwnerRepo(ctx context.Context, ownerType string, owner AccountRef, request CreateRepoRequest, opts []RequestOption) (*Repository, *Response, error) {
+	if request.Name == "" || request.Slug == "" {
 		return nil, nil, errors.New("repository name and slug are required")
 	}
 	path, err := ownerReposPath(ownerType, owner)
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[*Book](ctx, s.client, http.MethodPost, path, request, opts)
+	return execute[*Repository](ctx, s.client, http.MethodPost, path, request, opts)
 }
 
-// GetRepo fetches repository details by ID or owner/slug namespace.
-func (s *repoService) GetRepo(ctx context.Context, bookID any, opts ...RequestOption) (*Book, *Response, error) {
-	path, err := repoPath(bookID)
+// Get fetches repository details by ID or owner/slug namespace.
+func (s *RepoService) Get(ctx context.Context, repository RepoRef, opts ...RequestOption) (*Repository, *Response, error) {
+	path, err := repository.path()
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[*Book](ctx, s.client, http.MethodGet, path, nil, opts)
+	return execute[*Repository](ctx, s.client, http.MethodGet, path, nil, opts)
 }
 
-// UpdateRepo updates repository metadata or replaces its table of contents.
-func (s *repoService) UpdateRepo(ctx context.Context, bookID any, request *UpdateRepoRequest, opts ...RequestOption) (*Book, *Response, error) {
+// Update updates repository metadata or replaces its table of contents.
+func (s *RepoService) Update(ctx context.Context, repository RepoRef, request *UpdateRepoRequest, opts ...RequestOption) (*Repository, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("repository update request is required")
 	}
-	path, err := repoPath(bookID)
+	path, err := repository.path()
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[*Book](ctx, s.client, http.MethodPut, path, request, opts)
+	return execute[*Repository](ctx, s.client, http.MethodPut, path, request, opts)
 }
 
-// DeleteRepo deletes the repository identified by ID or owner/slug namespace.
-func (s *repoService) DeleteRepo(ctx context.Context, bookID any, opts ...RequestOption) (*Book, *Response, error) {
-	path, err := repoPath(bookID)
+// Delete deletes the repository identified by ID or owner/slug namespace.
+func (s *RepoService) Delete(ctx context.Context, repository RepoRef, opts ...RequestOption) (*Repository, *Response, error) {
+	path, err := repository.path()
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[*Book](ctx, s.client, http.MethodDelete, path, nil, opts)
+	return execute[*Repository](ctx, s.client, http.MethodDelete, path, nil, opts)
 }
 
-func ownerReposPath(ownerType string, owner any) (string, error) {
-	id, err := pathID(owner)
+func ownerReposPath(ownerType string, owner AccountRef) (string, error) {
+	id, err := owner.segment()
 	if err != nil {
 		return "", err
 	}

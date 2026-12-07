@@ -36,22 +36,22 @@ func TestBoardService_Routes(t *testing.T) {
 		fmt.Fprint(w, body) //nolint:errcheck
 	}))
 
-	service := client.BoardService
-	got, _, err := service.GetBoard(ctx, &GetBoardRequest{
+	service := client.Boards
+	got, _, err := service.Get(ctx, &GetBoardRequest{
 		BoardDocument: BoardDocument{DocID: 42}, Source: "src-1",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, int64(42), got.DocID)
 	assert.Nil(t, got.Board.Resource.ID)
 
-	created, _, err := service.CreateBoard(ctx, &CreateBoardRequest{
+	created, _, err := service.Create(ctx, &CreateBoardRequest{
 		BoardDocument: BoardDocument{URL: docURL}, Type: BoardTypeMindMap,
 		DSL: "Root", InsertAfterLakeID: "node-1",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "src-1", created.Board.PageRef.Source)
 
-	updated, _, err := service.UpdateBoard(ctx, &UpdateBoardRequest{
+	updated, _, err := service.Update(ctx, &UpdateBoardRequest{
 		BoardDocument: BoardDocument{DocID: 42}, Source: created.Board.PageRef.Source,
 		DSL: created.Board.DSL,
 	})
@@ -60,18 +60,18 @@ func TestBoardService_Routes(t *testing.T) {
 }
 
 func TestBoardService_ValidatesExclusiveFields(t *testing.T) {
-	var service boardService
-	_, _, err := service.GetBoard(ctx, &GetBoardRequest{
+	var service BoardService
+	_, _, err := service.Get(ctx, &GetBoardRequest{
 		BoardDocument: BoardDocument{DocID: 42, URL: "https://www.yuque.com/team/book/doc"}, Source: "src-1",
 	})
 	require.ErrorContains(t, err, "doc_id")
 
-	_, _, err = service.UpdateBoard(ctx, &UpdateBoardRequest{
+	_, _, err = service.Update(ctx, &UpdateBoardRequest{
 		BoardDocument: BoardDocument{DocID: 42}, Source: "src-1", Text: new("Root"), DSL: json.RawMessage(`{}`),
 	})
 	require.ErrorContains(t, err, "either board text or a JSON DSL object")
 
-	_, _, err = service.UpdateBoard(ctx, &UpdateBoardRequest{
+	_, _, err = service.Update(ctx, &UpdateBoardRequest{
 		BoardDocument: BoardDocument{DocID: 42}, Source: "src-1", DSL: json.RawMessage(`[]`),
 	})
 	require.ErrorContains(t, err, "must be a JSON object")

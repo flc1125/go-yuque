@@ -7,15 +7,6 @@ import (
 	"strings"
 )
 
-// Ptr returns a pointer to a copy of v.
-//
-// Deprecated: Use new(v) with Go 1.26 or later.
-//
-//go:fix inline
-func Ptr[T any](v T) *T {
-	return new(v)
-}
-
 // RepoRef identifies a repository by ID or by owner and slug.
 type RepoRef struct {
 	id    int64

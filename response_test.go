@@ -1,6 +1,7 @@
 package yuque
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -34,4 +35,46 @@ func TestClient_RejectsMissingRequiredData(t *testing.T) {
 	assert.Nil(t, user)
 	require.NotNil(t, resp)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestClient_RejectsMalformedSuccessResponse(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		body   string
+		target any
+	}{
+		{"invalid JSON envelope", `{"data":!}`, new(*json.SyntaxError)},
+		{"wrong data type", `{"data":[]}`, new(*json.UnmarshalTypeError)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, tt.body) //nolint:errcheck
+			}))
+			user, response, err := client.Users.Me(t.Context())
+			require.ErrorIs(t, err, ErrInvalidResponse)
+			require.ErrorAs(t, err, tt.target)
+			assert.Nil(t, user)
+			require.NotNil(t, response)
+			assert.Equal(t, http.StatusOK, response.StatusCode)
+		})
+	}
+}
+
+func TestClient_PreservesDecodeErrorForNonJSONHTTPFailure(t *testing.T) {
+	client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Request-Id", "gateway-request")
+		w.WriteHeader(http.StatusBadGateway)
+		fmt.Fprint(w, "<html>Bad Gateway</html>") //nolint:errcheck
+	}))
+
+	user, response, err := client.Users.Me(t.Context())
+	var apiErr *APIError
+	require.ErrorAs(t, err, &apiErr)
+	var decodeErr *json.SyntaxError
+	require.ErrorAs(t, err, &decodeErr)
+	assert.Equal(t, http.StatusBadGateway, apiErr.StatusCode)
+	assert.Equal(t, "Bad Gateway", apiErr.Message)
+	assert.Nil(t, user)
+	require.NotNil(t, response)
+	assert.Equal(t, "gateway-request", response.Header.Get("X-Request-Id"))
 }

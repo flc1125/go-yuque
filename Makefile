@@ -1,10 +1,10 @@
 GO = go
-GOLANGCI_LINT = $(GO) tool golangci-lint
+GOLANGCI_LINT = $(GO) tool -modfile=internal/tools/go.mod golangci-lint
 
 .PHONY: go-mod-tidy
 go-mod-tidy:
-	@echo "go mod tidy in all modules" && \
-		$(GO) mod tidy -compat=1.26.0
+	$(GO) mod tidy -compat=1.26.0
+	$(GO) -C internal/tools mod tidy -compat=1.26.0
 
 .PHONY: lint
 lint: go-mod-tidy

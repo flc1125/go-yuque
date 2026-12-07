@@ -2,6 +2,9 @@ package yuque
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"time"
 )
@@ -29,6 +32,8 @@ type Doc struct {
 	CreatedAt        time.Time  `json:"created_at,omitzero"`
 	UpdatedAt        time.Time  `json:"updated_at,omitzero"`
 	ContentUpdatedAt time.Time  `json:"content_updated_at,omitzero"`
+	DeletedAt        time.Time  `json:"deleted_at,omitzero"`
+	DeletedSlug      string     `json:"deleted_slug,omitempty"`
 	PublishedAt      time.Time  `json:"published_at,omitzero"`
 	FirstPublishedAt time.Time  `json:"first_published_at,omitzero"`
 	User             *User      `json:"user,omitempty"`
@@ -49,6 +54,27 @@ type Doc struct {
 	LatestVersionID int        `json:"latest_version_id,omitempty"`
 }
 
+// UnmarshalJSON accepts numeric or string status codes and both tag representations.
+func (d *Doc) UnmarshalJSON(data []byte) error {
+	type doc Doc
+	wire := struct {
+		*doc
+		Status json.RawMessage    `json:"status"`
+		Tags   oneOrMany[*DocTag] `json:"tags"`
+	}{
+		doc:  (*doc)(d),
+		Tags: d.Tags,
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	if err := decodeJSONNumber(wire.Status, &d.Status); err != nil {
+		return fmt.Errorf("decode document status: %w", err)
+	}
+	d.Tags = wire.Tags
+	return nil
+}
+
 type DocTag struct {
 	ID        int       `json:"id,omitempty"`
 	Title     string    `json:"title,omitempty"`
@@ -66,13 +92,7 @@ func (s *docService) GetDocs(ctx context.Context, bookID any, request *GetDocsRe
 		return nil, nil, err
 	}
 
-	req, err := s.client.NewRequest(ctx, http.MethodGet, repo+"/docs", request, opts)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	var docs []*Doc
-	resp, err := s.client.Do(req, &docs)
+	docs, resp, err := execute[[]*Doc](ctx, s.client, http.MethodGet, repo+"/docs", request, opts)
 	if err != nil {
 		return nil, resp, err
 	}
@@ -95,6 +115,12 @@ type GetDocsRequest struct {
 	// 每页数量 [分页参数]
 	Limit *int `url:"limit,omitempty"`
 
+	// 返回已删除文档。
+	Deleted *bool `url:"deleted,omitempty"`
+
+	// 仅返回此时间点及之后变更的文档。
+	ChangedAtGTE *time.Time `url:"changed_at_gte,omitempty" layout:"2006-01-02T15:04:05.000Z07:00"`
+
 	// 获取的额外字段, 多个字段以逗号分隔
 	//
 	// 注意: 每页数量超过 100 本字段会失效
@@ -116,23 +142,15 @@ type GetDocsResponse struct {
 //
 // 注意: 创建文档后不会自动添加到目录，需要调用"知识库目录更新接口"更新到目录中
 func (s *docService) CreateDoc(ctx context.Context, bookID any, request *CreateDocRequest, opts ...RequestOption) (*Doc, *Response, error) {
+	if request == nil || request.Body == nil {
+		return nil, nil, errors.New("document body is required")
+	}
 	repo, err := repoPath(bookID)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	req, err := s.client.NewRequest(ctx, http.MethodPost, repo+"/docs", request, opts)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	var doc Doc
-	resp, err := s.client.Do(req, &doc)
-	if err != nil {
-		return nil, resp, err
-	}
-
-	return &doc, resp, nil
+	return execute[*Doc](ctx, s.client, http.MethodPost, repo+"/docs", request, opts)
 }
 
 // GetDoc 获取文档详情
@@ -140,28 +158,64 @@ func (s *docService) CreateDoc(ctx context.Context, bookID any, request *CreateD
 // bookID: 知识库 ID 或 命名空间(group_login/book_slug)
 // docID: 文档 ID 或 slug
 func (s *docService) GetDoc(ctx context.Context, bookID, docID any, opts ...RequestOption) (*Doc, *Response, error) {
+	return s.GetDocWithQuery(ctx, bookID, docID, nil, opts...)
+}
+
+// GetDocRequest controls table pagination when fetching document details.
+type GetDocRequest struct {
+	Page     *int `url:"page,omitempty"`
+	PageSize *int `url:"page_size,omitempty"`
+}
+
+// GetDocWithQuery fetches a document in a repository with optional table pagination.
+func (s *docService) GetDocWithQuery(ctx context.Context, bookID, docID any, request *GetDocRequest, opts ...RequestOption) (*Doc, *Response, error) {
+	path, err := docPath(bookID, docID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return execute[*Doc](ctx, s.client, http.MethodGet, path, request, opts)
+}
+
+// GetDocByID fetches document details without a repository identifier.
+func (s *docService) GetDocByID(ctx context.Context, docID any, request *GetDocRequest, opts ...RequestOption) (*Doc, *Response, error) {
+	id, err := pathID(docID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return execute[*Doc](ctx, s.client, http.MethodGet, "repos/docs/"+id, request, opts)
+}
+
+// UpdateDoc applies the supplied fields to a document.
+func (s *docService) UpdateDoc(ctx context.Context, bookID, docID any, request *UpdateDocRequest, opts ...RequestOption) (*Doc, *Response, error) {
+	if request == nil {
+		return nil, nil, errors.New("document update request is required")
+	}
+	path, err := docPath(bookID, docID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return execute[*Doc](ctx, s.client, http.MethodPut, path, request, opts)
+}
+
+// DeleteDoc deletes a document in the specified repository.
+func (s *docService) DeleteDoc(ctx context.Context, bookID, docID any, opts ...RequestOption) (*Doc, *Response, error) {
+	path, err := docPath(bookID, docID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return execute[*Doc](ctx, s.client, http.MethodDelete, path, nil, opts)
+}
+
+func docPath(bookID, docID any) (string, error) {
 	repo, err := repoPath(bookID)
 	if err != nil {
-		return nil, nil, err
+		return "", err
 	}
-
-	did, err := pathID(docID)
+	id, err := pathID(docID)
 	if err != nil {
-		return nil, nil, err
+		return "", err
 	}
-
-	req, err := s.client.NewRequest(ctx, http.MethodGet, repo+"/docs/"+did, nil, opts)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	var doc Doc
-	resp, err := s.client.Do(req, &doc)
-	if err != nil {
-		return nil, resp, err
-	}
-
-	return &doc, resp, nil
+	return repo + "/docs/" + id, nil
 }
 
 type CreateDocRequest struct {
@@ -172,11 +226,14 @@ type CreateDocRequest struct {
 	Body   *string     `json:"body,omitempty"`   // 正文内容
 }
 
-// 获取文档详情
-// 更新文档
-// 删除文档
-// 获取文档历史版本列表
-// 获取文档历史版本详情
+// UpdateDocRequest distinguishes omitted fields from explicit zero or empty values.
+type UpdateDocRequest struct {
+	Slug   *string     `json:"slug,omitempty"`
+	Title  *string     `json:"title,omitempty"`
+	Public *AccessType `json:"public,omitempty"`
+	Format *DocFormat  `json:"format,omitempty"`
+	Body   *string     `json:"body,omitempty"`
+}
 
 // GetTOCs 获取目录
 func (s *docService) GetTOCs(ctx context.Context, bookID any, opts ...RequestOption) ([]*TOC, *Response, error) {

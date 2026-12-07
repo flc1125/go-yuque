@@ -24,7 +24,30 @@ go get github.com/flc1125/go-yuque
 
 ## ✨ Features
 
-see [features.md](features.md)
+See [features.md](features.md) for the supported operations.
+
+The SDK covers the 38 operations in the July 22, 2026 OpenAPI 2.0.1 specification and the seven note and board operations in the [official CLI specification](https://github.com/yuque/yuque-open-cli/blob/main/spec/yuque-openapi.yaml).
+
+## Usage
+
+```go
+client, err := yuque.NewClient(token)
+if err != nil {
+    return err
+}
+
+docs, resp, err := client.DocService.GetDocs(ctx, "team/handbook", &yuque.GetDocsRequest{
+    Limit: new(20),
+})
+```
+
+Use a space-specific endpoint for resources in a Yuque space.
+
+```go
+client, err := yuque.NewClient(token, yuque.WithBaseURL("https://your-space.yuque.com/api/v2/"))
+```
+
+Service calls return the decoded result, the HTTP response and an error. When Yuque returns an HTTP error, use the response to read the status and rate-limit headers. The default client retries reads and makes a single attempt for writes.
 
 ## 📜 License
 

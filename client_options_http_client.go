@@ -22,24 +22,24 @@ var ErrUnsafeRedirect = errors.New("refusing cross-origin Yuque redirect")
 
 const defaultTimeout = 30 * time.Second
 
-func (config *clientConfig) makeHTTPClient() *http.Client {
+func (cfg *config) makeHTTPClient() *http.Client {
 	client := http.Client{}
-	if config.httpClient != nil {
-		client = *config.httpClient
+	if cfg.httpClient != nil {
+		client = *cfg.httpClient
 	}
 	if client.Timeout == 0 {
 		client.Timeout = defaultTimeout
 	}
-	if config.timeout != nil {
-		client.Timeout = *config.timeout
+	if cfg.timeout != nil {
+		client.Timeout = *cfg.timeout
 	}
 
 	transport := client.Transport
 	if transport == nil {
 		transport = http.DefaultTransport
 	}
-	if config.retry.MaxRetries > 0 {
-		client.Transport = newReadRetryTransport(transport, config.retry)
+	if cfg.retry.MaxRetries > 0 {
+		client.Transport = newReadRetryTransport(transport, cfg.retry)
 	}
 	checkRedirect := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {

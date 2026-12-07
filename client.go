@@ -9,14 +9,8 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/google/go-querystring/query"
-)
-
-const (
-	defaultBaseURL   = "https://www.yuque.com/api/v2/"
-	defaultUserAgent = "go-yuque"
 )
 
 type Client struct {
@@ -43,27 +37,16 @@ type Client struct {
 }
 
 // NewClient returns a new Yuque API client authenticated with a token.
-func NewClient(token string, opts ...ClientOption) (*Client, error) {
-	config := clientConfig{
-		userAgent: defaultUserAgent,
-		retry:     RetryPolicy{MaxRetries: 4, MinWait: time.Second, MaxWait: 30 * time.Second},
-	}
-	if err := WithBaseURL(defaultBaseURL)(&config); err != nil {
+func NewClient(token string, opts ...Option) (*Client, error) {
+	cfg, err := newConfig(opts...)
+	if err != nil {
 		return nil, err
 	}
-	for _, opt := range opts {
-		if opt == nil {
-			return nil, fmt.Errorf("nil client option")
-		}
-		if err := opt(&config); err != nil {
-			return nil, err
-		}
-	}
 	c := &Client{
-		baseURL:    config.baseURL,
+		baseURL:    cfg.baseURL,
 		token:      token,
-		userAgent:  config.userAgent,
-		httpClient: config.makeHTTPClient(),
+		userAgent:  cfg.userAgent,
+		httpClient: cfg.makeHTTPClient(),
 	}
 	c.Users = &userService{c}
 	c.Groups = &groupService{c}

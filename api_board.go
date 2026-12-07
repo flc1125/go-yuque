@@ -11,7 +11,19 @@ import (
 
 const boardsPath = "yfm/boards"
 
-type BoardService struct {
+// BoardService manages structured boards in documents.
+type BoardService interface {
+	// Get fetches a structured board from a document.
+	Get(ctx context.Context, request *GetBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error)
+
+	// Create inserts a structured board into a document.
+	Create(ctx context.Context, request *CreateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error)
+
+	// Update replaces the DSL of a structured board in a document.
+	Update(ctx context.Context, request *UpdateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error)
+}
+
+type boardService struct {
 	client *Client
 }
 
@@ -88,8 +100,7 @@ type BoardSummary struct {
 	HasSearch   bool           `json:"has_search"`
 }
 
-// Get fetches a structured board from a document.
-func (s *BoardService) Get(ctx context.Context, request *GetBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
+func (s *boardService) Get(ctx context.Context, request *GetBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
 	if request == nil || request.Source == "" {
 		return nil, nil, errors.New("board src is required")
 	}
@@ -103,8 +114,7 @@ func (s *BoardService) Get(ctx context.Context, request *GetBoardRequest, opts .
 	return execute[*BoardResponse](ctx, s.client, http.MethodGet, boardsPath, query, opts)
 }
 
-// Create inserts a structured board into a document.
-func (s *BoardService) Create(ctx context.Context, request *CreateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
+func (s *boardService) Create(ctx context.Context, request *CreateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("board creation request is required")
 	}
@@ -119,8 +129,7 @@ func (s *BoardService) Create(ctx context.Context, request *CreateBoardRequest, 
 	return execute[*BoardResponse](ctx, s.client, http.MethodPost, boardsPath, request, opts)
 }
 
-// Update replaces the DSL of a structured board in a document.
-func (s *BoardService) Update(ctx context.Context, request *UpdateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
+func (s *boardService) Update(ctx context.Context, request *UpdateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
 	if request == nil || request.Source == "" {
 		return nil, nil, errors.New("board src is required")
 	}

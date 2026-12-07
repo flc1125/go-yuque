@@ -7,7 +7,38 @@ import (
 	"time"
 )
 
-type RepoService struct {
+// RepoService manages repositories and their tables of contents.
+type RepoService interface {
+	// ListForUser lists repositories owned by a user identified by login or ID.
+	ListForUser(ctx context.Context, user AccountRef, request *ListReposOptions, opts ...RequestOption) (*Page[*Repository], *Response, error)
+
+	// ListForGroup lists repositories owned by a team identified by login or ID.
+	ListForGroup(ctx context.Context, group AccountRef, request *ListReposOptions, opts ...RequestOption) (*Page[*Repository], *Response, error)
+
+	// CreateForUser creates a repository owned by the given user.
+	CreateForUser(ctx context.Context, user AccountRef, request CreateRepoRequest, opts ...RequestOption) (*Repository, *Response, error)
+
+	// CreateForGroup creates a repository owned by the given team.
+	CreateForGroup(ctx context.Context, group AccountRef, request CreateRepoRequest, opts ...RequestOption) (*Repository, *Response, error)
+
+	// Get fetches repository details by ID or owner/slug namespace.
+	Get(ctx context.Context, repository RepoRef, opts ...RequestOption) (*Repository, *Response, error)
+
+	// Update updates repository metadata or replaces its table of contents.
+	Update(ctx context.Context, repository RepoRef, request *UpdateRepoRequest, opts ...RequestOption) (*Repository, *Response, error)
+
+	// Delete deletes the repository identified by ID or owner/slug namespace.
+	Delete(ctx context.Context, repository RepoRef, opts ...RequestOption) (*Repository, *Response, error)
+
+	// GetTOC returns the flat table of contents for a repository.
+	GetTOC(ctx context.Context, repository RepoRef, opts ...RequestOption) ([]*TOC, *Response, error)
+
+	// UpdateTOC changes the table of contents and returns the resulting nodes.
+	// TOCActionRemove removes navigation nodes. The associated documents remain in the repository.
+	UpdateTOC(ctx context.Context, repository RepoRef, request *UpdateTOCRequest, opts ...RequestOption) ([]*TOC, *Response, error)
+}
+
+type repoService struct {
 	client *Client
 }
 
@@ -58,17 +89,15 @@ type UpdateRepoRequest struct {
 	TOC *string `json:"toc,omitempty"`
 }
 
-// ListForUser lists repositories owned by a user identified by login or ID.
-func (s *RepoService) ListForUser(ctx context.Context, user AccountRef, request *ListReposOptions, opts ...RequestOption) (*Page[*Repository], *Response, error) {
+func (s *repoService) ListForUser(ctx context.Context, user AccountRef, request *ListReposOptions, opts ...RequestOption) (*Page[*Repository], *Response, error) {
 	return s.getOwnerRepos(ctx, "users", user, request, opts)
 }
 
-// ListForGroup lists repositories owned by a team identified by login or ID.
-func (s *RepoService) ListForGroup(ctx context.Context, group AccountRef, request *ListReposOptions, opts ...RequestOption) (*Page[*Repository], *Response, error) {
+func (s *repoService) ListForGroup(ctx context.Context, group AccountRef, request *ListReposOptions, opts ...RequestOption) (*Page[*Repository], *Response, error) {
 	return s.getOwnerRepos(ctx, "groups", group, request, opts)
 }
 
-func (s *RepoService) getOwnerRepos(ctx context.Context, ownerType string, owner AccountRef, request *ListReposOptions, opts []RequestOption) (*Page[*Repository], *Response, error) {
+func (s *repoService) getOwnerRepos(ctx context.Context, ownerType string, owner AccountRef, request *ListReposOptions, opts []RequestOption) (*Page[*Repository], *Response, error) {
 	path, err := ownerReposPath(ownerType, owner)
 	if err != nil {
 		return nil, nil, err
@@ -76,17 +105,15 @@ func (s *RepoService) getOwnerRepos(ctx context.Context, ownerType string, owner
 	return listPage[*Repository](ctx, s.client, path, request, opts)
 }
 
-// CreateForUser creates a repository owned by the given user.
-func (s *RepoService) CreateForUser(ctx context.Context, user AccountRef, request CreateRepoRequest, opts ...RequestOption) (*Repository, *Response, error) {
+func (s *repoService) CreateForUser(ctx context.Context, user AccountRef, request CreateRepoRequest, opts ...RequestOption) (*Repository, *Response, error) {
 	return s.createOwnerRepo(ctx, "users", user, request, opts)
 }
 
-// CreateForGroup creates a repository owned by the given team.
-func (s *RepoService) CreateForGroup(ctx context.Context, group AccountRef, request CreateRepoRequest, opts ...RequestOption) (*Repository, *Response, error) {
+func (s *repoService) CreateForGroup(ctx context.Context, group AccountRef, request CreateRepoRequest, opts ...RequestOption) (*Repository, *Response, error) {
 	return s.createOwnerRepo(ctx, "groups", group, request, opts)
 }
 
-func (s *RepoService) createOwnerRepo(ctx context.Context, ownerType string, owner AccountRef, request CreateRepoRequest, opts []RequestOption) (*Repository, *Response, error) {
+func (s *repoService) createOwnerRepo(ctx context.Context, ownerType string, owner AccountRef, request CreateRepoRequest, opts []RequestOption) (*Repository, *Response, error) {
 	if request.Name == "" || request.Slug == "" {
 		return nil, nil, errors.New("repository name and slug are required")
 	}
@@ -97,8 +124,7 @@ func (s *RepoService) createOwnerRepo(ctx context.Context, ownerType string, own
 	return execute[*Repository](ctx, s.client, http.MethodPost, path, request, opts)
 }
 
-// Get fetches repository details by ID or owner/slug namespace.
-func (s *RepoService) Get(ctx context.Context, repository RepoRef, opts ...RequestOption) (*Repository, *Response, error) {
+func (s *repoService) Get(ctx context.Context, repository RepoRef, opts ...RequestOption) (*Repository, *Response, error) {
 	path, err := repository.path()
 	if err != nil {
 		return nil, nil, err
@@ -106,8 +132,7 @@ func (s *RepoService) Get(ctx context.Context, repository RepoRef, opts ...Reque
 	return execute[*Repository](ctx, s.client, http.MethodGet, path, nil, opts)
 }
 
-// Update updates repository metadata or replaces its table of contents.
-func (s *RepoService) Update(ctx context.Context, repository RepoRef, request *UpdateRepoRequest, opts ...RequestOption) (*Repository, *Response, error) {
+func (s *repoService) Update(ctx context.Context, repository RepoRef, request *UpdateRepoRequest, opts ...RequestOption) (*Repository, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("repository update request is required")
 	}
@@ -118,8 +143,7 @@ func (s *RepoService) Update(ctx context.Context, repository RepoRef, request *U
 	return execute[*Repository](ctx, s.client, http.MethodPut, path, request, opts)
 }
 
-// Delete deletes the repository identified by ID or owner/slug namespace.
-func (s *RepoService) Delete(ctx context.Context, repository RepoRef, opts ...RequestOption) (*Repository, *Response, error) {
+func (s *repoService) Delete(ctx context.Context, repository RepoRef, opts ...RequestOption) (*Repository, *Response, error) {
 	path, err := repository.path()
 	if err != nil {
 		return nil, nil, err

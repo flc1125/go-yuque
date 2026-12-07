@@ -63,8 +63,7 @@ func decodeTOCID(data json.RawMessage, id *int64) error {
 	return decodeJSONNumber(data, id)
 }
 
-// GetTOC returns the flat table of contents for a repository.
-func (s *RepoService) GetTOC(ctx context.Context, repository RepoRef, opts ...RequestOption) ([]*TOC, *Response, error) {
+func (s *repoService) GetTOC(ctx context.Context, repository RepoRef, opts ...RequestOption) ([]*TOC, *Response, error) {
 	repo, err := repository.path()
 	if err != nil {
 		return nil, nil, err
@@ -108,9 +107,7 @@ type UpdateTOCRequest struct {
 	Visible    *int    `json:"visible,omitempty"`
 }
 
-// UpdateTOC changes the table of contents and returns the resulting nodes.
-// TOCActionRemove removes navigation nodes. The associated documents remain in the repository.
-func (s *RepoService) UpdateTOC(ctx context.Context, repository RepoRef, request *UpdateTOCRequest, opts ...RequestOption) ([]*TOC, *Response, error) {
+func (s *repoService) UpdateTOC(ctx context.Context, repository RepoRef, request *UpdateTOCRequest, opts ...RequestOption) ([]*TOC, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("TOC update request is required")
 	}

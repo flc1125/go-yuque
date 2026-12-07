@@ -60,7 +60,7 @@ func TestBoardService_Routes(t *testing.T) {
 }
 
 func TestBoardService_ValidatesExclusiveFields(t *testing.T) {
-	var service BoardService
+	var service boardService
 	_, _, err := service.Get(ctx, &GetBoardRequest{
 		BoardDocument: BoardDocument{DocID: 42, URL: "https://www.yuque.com/team/book/doc"}, Source: "src-1",
 	})

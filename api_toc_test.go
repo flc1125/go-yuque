@@ -68,7 +68,7 @@ func TestDocService_UpdateTOCs(t *testing.T) {
 }
 
 func TestDocService_RejectsIncompleteTOCUpdate(t *testing.T) {
-	var service RepoService
+	var service repoService
 	_, _, err := service.UpdateTOC(ctx, RepoByID(42), &UpdateTOCRequest{
 		Action: TOCActionAppend, ActionMode: TOCActionModeChild, Type: TOCTypeDoc,
 	})

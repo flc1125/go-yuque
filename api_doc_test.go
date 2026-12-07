@@ -2,6 +2,7 @@ package yuque
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -16,6 +17,8 @@ func TestDocService_GetDocs(t *testing.T) {
 		assert.Equal(t, "0", r.URL.Query().Get("offset"))
 		assert.Equal(t, "10", r.URL.Query().Get("limit"))
 		assert.Equal(t, "hits,tags", r.URL.Query().Get("optional_properties"))
+		assert.Equal(t, "false", r.URL.Query().Get("deleted"))
+		assert.Equal(t, "2026-07-22T08:31:30.123Z", r.URL.Query().Get("changed_at_gte"))
 
 		_, _ = w.Write(loadData(t, "internal/testdata/api/doc/get_docs.json"))
 	}))
@@ -23,6 +26,8 @@ func TestDocService_GetDocs(t *testing.T) {
 	resp, _, err := client.DocService.GetDocs(ctx, "org/book", &GetDocsRequest{
 		Offset:             new(0),
 		Limit:              new(10),
+		Deleted:            new(false),
+		ChangedAtGTE:       new(mustParseTime(t, "2026-07-22T08:31:30.123Z")),
 		OptionalProperties: new("hits,tags"),
 	})
 	require.NoError(t, err)
@@ -34,6 +39,84 @@ func TestDocService_GetDocs(t *testing.T) {
 	assert.Equal(t, 200952222, doc.ID)
 	assert.Equal(t, "会议室演示", doc.Title)
 	assert.Equal(t, DocTypeDoc, doc.Type)
+}
+
+func TestDocService_GetDocWithPagination(t *testing.T) {
+	tests := []struct {
+		name   string
+		bookID any
+		path   string
+	}{
+		{"by ID", nil, "/repos/docs/42"},
+		{"by book and ID", int64(12), "/repos/12/docs/42"},
+		{"by namespace and ID", "team/book", "/repos/team/book/docs/42"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, http.MethodGet, r.Method)
+				assert.Equal(t, tt.path, r.URL.Path)
+				assert.Equal(t, "2", r.URL.Query().Get("page"))
+				assert.Equal(t, "25", r.URL.Query().Get("page_size"))
+				fmt.Fprint(w, `{"data":{"id":42,"status":"1","tags":{"id":9}}}`) //nolint:errcheck
+			}))
+
+			query := &GetDocRequest{Page: new(2), PageSize: new(25)}
+			var doc *Doc
+			var err error
+			if tt.bookID == nil {
+				doc, _, err = client.DocService.GetDocByID(ctx, 42, query)
+			} else {
+				doc, _, err = client.DocService.GetDocWithQuery(ctx, tt.bookID, 42, query)
+			}
+			require.NoError(t, err)
+			assert.Equal(t, 1, doc.Status)
+			require.Len(t, doc.Tags, 1)
+			assert.Equal(t, 9, doc.Tags[0].ID)
+		})
+	}
+}
+
+func TestDocService_WriteAndVersions(t *testing.T) {
+	client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "PUT /repos/team/book/docs/guide":
+			var body map[string]any
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			assert.Equal(t, map[string]any{"public": float64(0), "body": ""}, body)
+			fmt.Fprint(w, `{"data":{"id":42}}`) //nolint:errcheck
+		case "DELETE /repos/12/docs/42":
+			fmt.Fprint(w, `{"data":{"id":42}}`) //nolint:errcheck
+		case "GET /doc_versions":
+			assert.Equal(t, "42", r.URL.Query().Get("doc_id"))
+			fmt.Fprint(w, `{"data":[{"id":99,"doc_id":42}]}`) //nolint:errcheck
+		case "GET /doc_versions/99":
+			fmt.Fprint(w, `{"data":{"id":99,"doc_id":42,"body_md":"old content"}}`) //nolint:errcheck
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+
+	_, _, err := client.DocService.CreateDoc(ctx, 12, &CreateDocRequest{})
+	require.ErrorContains(t, err, "body is required")
+
+	doc, _, err := client.DocService.UpdateDoc(ctx, "team/book", "guide",
+		&UpdateDocRequest{Public: new(AccessTypePrivate), Body: new("")})
+	require.NoError(t, err)
+	assert.Equal(t, 42, doc.ID)
+
+	doc, _, err = client.DocService.DeleteDoc(ctx, 12, 42)
+	require.NoError(t, err)
+	assert.Equal(t, 42, doc.ID)
+
+	versions, _, err := client.DocService.GetDocVersions(ctx, 42)
+	require.NoError(t, err)
+	require.Len(t, versions, 1)
+	version, _, err := client.DocService.GetDocVersion(ctx, versions[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(42), version.DocID)
+	assert.Equal(t, "old content", version.BodyMD)
 }
 
 func TestDocService_CreateDocs(t *testing.T) {

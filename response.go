@@ -29,6 +29,7 @@ type Meta struct {
 // RawBody represents a raw body.
 type RawBody struct {
 	Status  int             `json:"status,omitempty"`
+	Success *bool           `json:"success,omitempty"`
 	Meta    *Meta           `json:"meta,omitempty"`
 	Data    json.RawMessage `json:"data,omitempty"`
 	Message string          `json:"info,omitempty"`

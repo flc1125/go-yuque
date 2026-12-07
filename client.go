@@ -41,6 +41,8 @@ type Client struct {
 	SearchService    *searchService
 	RepoService      *repoService
 	DocService       *docService
+	NoteService      *noteService
+	BoardService     *boardService
 	StatisticService *statisticService
 }
 
@@ -71,6 +73,8 @@ func newClient(opts ...ClientOption) (*Client, error) {
 	c.SearchService = &searchService{c}
 	c.RepoService = &repoService{c}
 	c.DocService = &docService{c}
+	c.NoteService = &noteService{c}
+	c.BoardService = &boardService{c}
 	c.StatisticService = &statisticService{c}
 
 	return c, nil

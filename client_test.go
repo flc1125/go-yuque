@@ -152,6 +152,29 @@ func TestClient_WithRequestOption(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
+func TestClient_RejectsInvalidRequestOptions(t *testing.T) {
+	tests := []struct {
+		name   string
+		option RequestOption
+		want   string
+	}{
+		{"nil option", nil, "nil request option"},
+		{"nil header callback", WithRequestHeaderFunc(nil), "request header callback is required"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				t.Error("invalid request option reached the server")
+				w.WriteHeader(http.StatusBadRequest)
+			}))
+			result, response, err := client.Users.Ping(t.Context(), tt.option)
+			require.ErrorContains(t, err, tt.want)
+			assert.Nil(t, result)
+			assert.Nil(t, response)
+		})
+	}
+}
+
 func TestClient_PreservesHTTPResponse(t *testing.T) {
 	tests := []struct {
 		name    string

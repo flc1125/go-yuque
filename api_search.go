@@ -20,10 +20,6 @@ type SearchRequest struct {
 	Scope   string     `url:"scope,omitempty"`
 	Page    *int       `url:"page,omitempty"`
 	Creator string     `url:"creator,omitempty"`
-	// Deprecated: Use Page. This parameter represents a page number.
-	Offset *int `url:"offset,omitempty"`
-	// Deprecated: Use Creator with the author's login.
-	CreatorID *int64 `url:"creatorId,omitempty"`
 }
 
 type SearchResult struct {

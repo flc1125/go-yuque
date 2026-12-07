@@ -97,14 +97,12 @@ type UpdateTOCRequest struct {
 	ActionMode TOCActionMode `json:"action_mode"`
 	TargetUUID string        `json:"target_uuid,omitempty"`
 	NodeUUID   string        `json:"node_uuid,omitempty"`
-	// Deprecated: Use DocIDs to attach one or more documents.
-	DocID      *int64  `json:"doc_id,omitempty"`
-	DocIDs     []int64 `json:"doc_ids,omitempty"`
-	Type       TOCType `json:"type,omitempty"`
-	Title      *string `json:"title,omitempty"`
-	URL        *string `json:"url,omitempty"`
-	OpenWindow *int    `json:"open_window,omitempty"`
-	Visible    *int    `json:"visible,omitempty"`
+	DocIDs     []int64       `json:"doc_ids,omitempty"`
+	Type       TOCType       `json:"type,omitempty"`
+	Title      *string       `json:"title,omitempty"`
+	URL        *string       `json:"url,omitempty"`
+	OpenWindow *int          `json:"open_window,omitempty"`
+	Visible    *int          `json:"visible,omitempty"`
 }
 
 func (s *repoService) UpdateTOC(ctx context.Context, repository RepoRef, request *UpdateTOCRequest, opts ...RequestOption) ([]*TOC, *Response, error) {
@@ -151,7 +149,7 @@ func (r *UpdateTOCRequest) validateCreation() error {
 	}
 	switch r.Type {
 	case "", TOCTypeDoc:
-		if len(r.DocIDs) == 0 && r.DocID == nil {
+		if len(r.DocIDs) == 0 {
 			return errors.New("TOC doc_ids is required for document nodes")
 		}
 	case TOCTypeTitle:

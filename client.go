@@ -147,7 +147,13 @@ func (c *Client) do(req *http.Request, result any) (*Response, error) {
 		return response, body.apiError(response.StatusCode, decodeErr)
 	}
 	if decodeErr != nil {
-		return response, fmt.Errorf("%w: %w", ErrInvalidResponse, decodeErr)
+		var syntaxErr *json.SyntaxError
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(decodeErr, &syntaxErr) || errors.As(decodeErr, &typeErr) ||
+			errors.Is(decodeErr, io.EOF) || errors.Is(decodeErr, io.ErrUnexpectedEOF) {
+			return response, fmt.Errorf("%w: %w", ErrInvalidResponse, decodeErr)
+		}
+		return response, decodeErr
 	}
 	if body.Success != nil && !*body.Success {
 		return response, body.apiError(response.StatusCode, nil)

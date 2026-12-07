@@ -17,7 +17,7 @@ func TestUserService_Hello(t *testing.T) {
 		_, _ = w.Write(loadData(t, "internal/testdata/api/user/hello.json"))
 	}))
 
-	resp, _, err := client.UserService.Hello(ctx)
+	resp, _, err := client.Users.Ping(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, &HelloResponse{
 		Message: "Hello Yuque",
@@ -32,7 +32,7 @@ func TestUserService_GetUser(t *testing.T) {
 		_, _ = w.Write(loadData(t, "internal/testdata/api/user/user.json"))
 	}))
 
-	resp, _, err := client.UserService.GetUser(ctx)
+	resp, _, err := client.Users.Me(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, &User{
 		ID:               1781111,

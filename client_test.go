@@ -3,7 +3,6 @@ package yuque
 import (
 	"context"
 	"fmt"
-	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -32,9 +31,7 @@ func newTestClient(t *testing.T, handler http.Handler) *Client {
 	client, err := NewClient(
 		apiToken,
 		WithBaseURL(srv.URL),
-		WithHTTPClient(NewRetryableHTTPClient(
-			WithRetryableHTTPClientLogger(log.New(os.Stderr, "", log.LstdFlags)),
-		)),
+		WithRetryPolicy(RetryPolicy{}),
 	)
 	assert.NoError(t, err)
 
@@ -63,10 +60,10 @@ func TestClient_CheckToken(t *testing.T) {
 }`)
 	}))
 
-	req, err := client.NewRequest(ctx, http.MethodGet, "__/basic-auth", nil, nil)
+	req, err := client.newRequest(ctx, http.MethodGet, "__/basic-auth", nil, nil)
 	assert.NoError(t, err)
 
-	resp, err := client.Do(req, nil)
+	resp, err := client.do(req, nil)
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
@@ -86,12 +83,13 @@ func TestClient_ErrorResponse(t *testing.T) {
 }`)
 	}))
 
-	req, err := client.NewRequest(ctx, http.MethodGet, "__/error-response", nil, nil)
+	req, err := client.newRequest(ctx, http.MethodGet, "__/error-response", nil, nil)
 	assert.NoError(t, err)
 
-	_, err = client.Do(req, nil)
+	_, err = client.do(req, nil)
 	assert.Error(t, err)
-	assert.True(t, IsErrorResponse(err))
+	var apiErr *APIError
+	require.ErrorAs(t, err, &apiErr)
 }
 
 func TestClient_NormalRequest(t *testing.T) {
@@ -108,10 +106,10 @@ func TestClient_NormalRequest(t *testing.T) {
 		fmt.Fprint(w, successResponse) //nolint: errcheck
 	}))
 
-	req, err := client.NewRequest(ctx, http.MethodGet, "__/normal-request", nil, nil)
+	req, err := client.newRequest(ctx, http.MethodGet, "__/normal-request", nil, nil)
 	assert.NoError(t, err)
 
-	resp, err := client.Do(req, nil)
+	resp, err := client.do(req, nil)
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
@@ -135,8 +133,7 @@ func TestClient_WithRequestOption(t *testing.T) {
 		fmt.Fprint(w, successResponse) //nolint: errcheck
 	}))
 
-	req, err := client.NewRequest(ctx, http.MethodGet, "__/request-option", nil, []RequestOption{
-		WithRequestBasicAuth("test-username", "test-password"),
+	req, err := client.newRequest(ctx, http.MethodGet, "__/request-option", nil, []RequestOption{
 		WithRequestHeader("header-name", "header-value"),
 		WithRequestHeaders(map[string]string{
 			"headers-name": "headers-value",
@@ -150,7 +147,7 @@ func TestClient_WithRequestOption(t *testing.T) {
 	})
 	assert.NoError(t, err)
 
-	resp, err := client.Do(req, nil)
+	resp, err := client.do(req, nil)
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
@@ -163,7 +160,7 @@ func TestClient_PreservesHTTPResponse(t *testing.T) {
 		wantErr string
 	}{
 		{"empty success", http.StatusNoContent, "", ""},
-		{"HTML error", http.StatusForbidden, "<html>Forbidden</html>", "status code: 403"},
+		{"HTML error", http.StatusForbidden, "<html>Forbidden</html>", "HTTP 403"},
 		{"rate limit", http.StatusTooManyRequests, `{"message":"try later"}`, "try later"},
 	}
 	for _, tt := range tests {
@@ -177,12 +174,12 @@ func TestClient_PreservesHTTPResponse(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 			client, err := NewClient(apiToken, WithBaseURL(server.URL),
-				WithHTTPClient(NewRetryableHTTPClient(WithRetryableHTTPClientRetryMax(0))))
+				WithRetryPolicy(RetryPolicy{}))
 			require.NoError(t, err)
-			req, err := client.NewRequest(ctx, http.MethodGet, "test", nil, nil)
+			req, err := client.newRequest(ctx, http.MethodGet, "test", nil, nil)
 			require.NoError(t, err)
 
-			resp, err := client.Do(req, new(HelloResponse))
+			resp, err := client.do(req, nil)
 			require.NotNil(t, resp)
 			assert.Equal(t, tt.status, resp.StatusCode)
 			assert.Equal(t, "0", resp.Header.Get("X-RateLimit-Remaining"))
@@ -191,7 +188,8 @@ func TestClient_PreservesHTTPResponse(t *testing.T) {
 				return
 			}
 			require.ErrorContains(t, err, tt.wantErr)
-			assert.True(t, IsErrorResponse(err))
+			var apiErr *APIError
+			require.ErrorAs(t, err, &apiErr)
 		})
 	}
 }
@@ -207,11 +205,12 @@ func TestClient_DefaultTransportDoesNotRetryWrites(t *testing.T) {
 	// A retry would outlive the context and replace the response with a timeout error.
 	requestCtx, cancel := context.WithTimeout(ctx, time.Second)
 	t.Cleanup(cancel)
-	req, err := client.NewRequest(requestCtx, http.MethodPost, "test", struct{}{}, nil)
+	req, err := client.newRequest(requestCtx, http.MethodPost, "test", struct{}{}, nil)
 	require.NoError(t, err)
 
-	resp, err := client.Do(req, nil)
-	assert.True(t, IsErrorResponse(err))
+	resp, err := client.do(req, nil)
+	var apiErr *APIError
+	require.ErrorAs(t, err, &apiErr)
 	require.NotNil(t, resp)
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 }

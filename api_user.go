@@ -6,12 +6,12 @@ import (
 	"time"
 )
 
-type userService struct {
+type UserService struct {
 	client *Client
 }
 
-// Hello 心跳
-func (s *userService) Hello(ctx context.Context, opts ...RequestOption) (*HelloResponse, *Response, error) {
+// Ping 心跳
+func (s *UserService) Ping(ctx context.Context, opts ...RequestOption) (*HelloResponse, *Response, error) {
 	return execute[*HelloResponse](ctx, s.client, http.MethodGet, "hello", nil, opts)
 }
 
@@ -19,13 +19,13 @@ type HelloResponse struct {
 	Message string `json:"message,omitempty"`
 }
 
-// GetUser 获取当前 Token 的用户详情
-func (s *userService) GetUser(ctx context.Context, opts ...RequestOption) (*User, *Response, error) {
+// Me 获取当前 Token 的用户详情
+func (s *UserService) Me(ctx context.Context, opts ...RequestOption) (*User, *Response, error) {
 	return execute[*User](ctx, s.client, http.MethodGet, "user", nil, opts)
 }
 
 type User struct {
-	ID               int       `json:"id,omitempty"`
+	ID               int64     `json:"id,omitempty"`
 	Type             string    `json:"type,omitempty"`
 	Login            string    `json:"login,omitempty"`
 	Name             string    `json:"name,omitempty"`

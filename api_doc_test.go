@@ -23,7 +23,7 @@ func TestDocService_GetDocs(t *testing.T) {
 		_, _ = w.Write(loadData(t, "internal/testdata/api/doc/get_docs.json"))
 	}))
 
-	resp, _, err := client.DocService.GetDocs(ctx, "org/book", &GetDocsRequest{
+	resp, _, err := client.Docs.List(ctx, RepoBySlug("org", "book"), &ListDocsOptions{
 		Offset:             new(0),
 		Limit:              new(10),
 		Deleted:            new(false),
@@ -32,24 +32,24 @@ func TestDocService_GetDocs(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	assert.Equal(t, 53, resp.Total)
-	assert.Len(t, resp.Docs, 2)
+	assert.Equal(t, new(53), resp.Total)
+	assert.Len(t, resp.Items, 2)
 
-	doc := resp.Docs[0]
-	assert.Equal(t, 200952222, doc.ID)
+	doc := resp.Items[0]
+	assert.Equal(t, int64(200952222), doc.ID)
 	assert.Equal(t, "会议室演示", doc.Title)
 	assert.Equal(t, DocTypeDoc, doc.Type)
 }
 
 func TestDocService_GetDocWithPagination(t *testing.T) {
 	tests := []struct {
-		name   string
-		bookID any
-		path   string
+		name string
+		repo RepoRef
+		path string
 	}{
-		{"by ID", nil, "/repos/docs/42"},
-		{"by book and ID", int64(12), "/repos/12/docs/42"},
-		{"by namespace and ID", "team/book", "/repos/team/book/docs/42"},
+		{"by ID", RepoRef{}, "/repos/docs/42"},
+		{"by book and ID", RepoByID(12), "/repos/12/docs/42"},
+		{"by namespace and ID", RepoBySlug("team", "book"), "/repos/team/book/docs/42"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,18 +61,18 @@ func TestDocService_GetDocWithPagination(t *testing.T) {
 				fmt.Fprint(w, `{"data":{"id":42,"status":"1","tags":{"id":9}}}`) //nolint:errcheck
 			}))
 
-			query := &GetDocRequest{Page: new(2), PageSize: new(25)}
-			var doc *Doc
+			query := &GetDocOptions{Page: new(2), PageSize: new(25)}
+			var doc *Document
 			var err error
-			if tt.bookID == nil {
-				doc, _, err = client.DocService.GetDocByID(ctx, 42, query)
+			if tt.repo == (RepoRef{}) {
+				doc, _, err = client.Docs.GetByID(ctx, 42, query)
 			} else {
-				doc, _, err = client.DocService.GetDocWithQuery(ctx, tt.bookID, 42, query)
+				doc, _, err = client.Docs.Get(ctx, tt.repo, DocByID(42), query)
 			}
 			require.NoError(t, err)
 			assert.Equal(t, 1, doc.Status)
 			require.Len(t, doc.Tags, 1)
-			assert.Equal(t, 9, doc.Tags[0].ID)
+			assert.Equal(t, int64(9), doc.Tags[0].ID)
 		})
 	}
 }
@@ -80,6 +80,11 @@ func TestDocService_GetDocWithPagination(t *testing.T) {
 func TestDocService_WriteAndVersions(t *testing.T) {
 	client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
+		case "POST /repos/12/docs":
+			var body json.RawMessage
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			assert.JSONEq(t, `{"body":""}`, string(body))
+			fmt.Fprint(w, `{"data":{"id":42}}`) //nolint:errcheck
 		case "PUT /repos/team/book/docs/guide":
 			var body map[string]any
 			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
@@ -98,22 +103,22 @@ func TestDocService_WriteAndVersions(t *testing.T) {
 		}
 	}))
 
-	_, _, err := client.DocService.CreateDoc(ctx, 12, &CreateDocRequest{})
-	require.ErrorContains(t, err, "body is required")
+	_, _, err := client.Docs.Create(ctx, RepoByID(12), CreateDocRequest{})
+	require.NoError(t, err)
 
-	doc, _, err := client.DocService.UpdateDoc(ctx, "team/book", "guide",
+	doc, _, err := client.Docs.Update(ctx, RepoBySlug("team", "book"), DocBySlug("guide"),
 		&UpdateDocRequest{Public: new(AccessTypePrivate), Body: new("")})
 	require.NoError(t, err)
-	assert.Equal(t, 42, doc.ID)
+	assert.Equal(t, int64(42), doc.ID)
 
-	doc, _, err = client.DocService.DeleteDoc(ctx, 12, 42)
+	doc, _, err = client.Docs.Delete(ctx, RepoByID(12), DocByID(42))
 	require.NoError(t, err)
-	assert.Equal(t, 42, doc.ID)
+	assert.Equal(t, int64(42), doc.ID)
 
-	versions, _, err := client.DocService.GetDocVersions(ctx, 42)
+	versions, _, err := client.Docs.ListVersions(ctx, 42)
 	require.NoError(t, err)
-	require.Len(t, versions, 1)
-	version, _, err := client.DocService.GetDocVersion(ctx, versions[0].ID)
+	require.Len(t, versions.Items, 1)
+	version, _, err := client.Docs.GetVersion(ctx, versions.Items[0].ID)
 	require.NoError(t, err)
 	assert.Equal(t, int64(42), version.DocID)
 	assert.Equal(t, "old content", version.BodyMD)
@@ -129,21 +134,21 @@ func TestDocService_CreateDocs(t *testing.T) {
 		assert.Equal(t, "无标题", *req.Title)
 		assert.Equal(t, AccessTypePrivate, *req.Public)
 		assert.Equal(t, DocFormatMarkdown, *req.Format)
-		assert.Equal(t, "string", *req.Body)
+		assert.Equal(t, "string", req.Body)
 
 		_, _ = w.Write(loadData(t, "internal/testdata/api/doc/create_doc.json"))
 	}))
 
-	doc, _, err := client.DocService.CreateDoc(ctx, "org/book", &CreateDocRequest{
+	doc, _, err := client.Docs.Create(ctx, RepoBySlug("org", "book"), CreateDocRequest{
 		Slug:   new("test"),
 		Title:  new("无标题"),
 		Public: new(AccessTypePrivate),
 		Format: new(DocFormatMarkdown),
-		Body:   new("string"),
+		Body:   "string",
 	})
 	require.NoError(t, err)
 
-	assert.Equal(t, &Doc{
+	assert.Equal(t, &Document{
 		ID:               20751111,
 		Type:             DocTypeDoc,
 		Slug:             "string",
@@ -151,7 +156,7 @@ func TestDocService_CreateDocs(t *testing.T) {
 		Description:      "",
 		Cover:            "",
 		UserID:           12222,
-		BookID:           1292222,
+		RepoID:           1292222,
 		LastEditorID:     12222,
 		Format:           new(DocFormatMarkdown),
 		BodyDraft:        new(""),
@@ -180,7 +185,7 @@ func TestDocService_CreateTOCs(t *testing.T) {
 		_, _ = w.Write(loadData(t, "internal/testdata/api/doc/get_tocs.json"))
 	}))
 
-	tocs, _, err := client.DocService.GetTOCs(ctx, "org/book")
+	tocs, _, err := client.Repos.GetTOC(ctx, RepoBySlug("org", "book"))
 	require.NoError(t, err)
 	require.Len(t, tocs, 2)
 
@@ -229,11 +234,11 @@ func TestDocService_GetDoc(t *testing.T) {
 		_, _ = w.Write(loadData(t, "internal/testdata/api/doc/get_doc.json"))
 	}))
 
-	doc, _, err := client.DocService.GetDoc(ctx, "org/book", 200952222)
+	doc, _, err := client.Docs.Get(ctx, RepoBySlug("org", "book"), DocByID(200952222), nil)
 	require.NoError(t, err)
 
 	// 验证基本字段
-	assert.Equal(t, 200952222, doc.ID)
+	assert.Equal(t, int64(200952222), doc.ID)
 	assert.Equal(t, DocTypeDoc, doc.Type)
 	assert.Equal(t, "gvbblbqbgmzmew75", doc.Slug)
 	assert.Equal(t, "会议室演示", doc.Title)
@@ -251,13 +256,13 @@ func TestDocService_GetDoc(t *testing.T) {
 
 	// 验证用户信息
 	require.NotNil(t, doc.User)
-	assert.Equal(t, 181111, doc.User.ID)
+	assert.Equal(t, int64(181111), doc.User.ID)
 	assert.Equal(t, "张三", doc.User.Name)
 
 	// 验证知识库信息
-	require.NotNil(t, doc.Book)
-	assert.Equal(t, 1292222, doc.Book.ID)
-	assert.Equal(t, "新人指南", doc.Book.Name)
+	require.NotNil(t, doc.Repository)
+	assert.Equal(t, int64(1292222), doc.Repository.ID)
+	assert.Equal(t, "新人指南", doc.Repository.Name)
 
 	// 验证标签
 	require.Len(t, doc.Tags, 2)

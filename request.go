@@ -6,13 +6,6 @@ import (
 
 type RequestOption func(*http.Request) error
 
-func WithRequestBasicAuth(username, password string) RequestOption {
-	return func(req *http.Request) error {
-		req.SetBasicAuth(username, password)
-		return nil
-	}
-}
-
 func WithRequestHeader(name, value string) RequestOption {
 	return func(req *http.Request) error {
 		req.Header.Set(name, value)

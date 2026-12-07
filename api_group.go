@@ -2,14 +2,13 @@ package yuque
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"time"
 )
 
-type groupService struct {
+type GroupService struct {
 	client *Client
 }
 
@@ -49,28 +48,32 @@ type GroupMember struct {
 	User      *User     `json:"user,omitempty"`
 }
 
-// GroupListRequest filters a team membership list. The page size is 100.
-type GroupListRequest struct {
+// ListMembershipOptions filters a team membership list. The page size is 100.
+type ListMembershipOptions struct {
 	Role   *GroupRole `url:"role,omitempty"`
 	Offset *int       `url:"offset,omitempty"`
 }
 
-// GetUserGroups lists the teams to which the given user belongs.
-func (s *userService) GetUserGroups(ctx context.Context, user any, request *GroupListRequest, opts ...RequestOption) ([]*Group, *Response, error) {
-	id, err := pathID(user)
+// ListGroups lists the teams to which the given user belongs.
+func (s *UserService) ListGroups(ctx context.Context, user AccountRef, request *ListMembershipOptions, opts ...RequestOption) (*Page[*Group], *Response, error) {
+	id, err := user.segment()
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[oneOrMany[*Group]](ctx, s.client, http.MethodGet, "users/"+id+"/groups", request, opts)
+	items, resp, err := execute[oneOrMany[*Group]](ctx, s.client, http.MethodGet, "users/"+id+"/groups", request, opts)
+	if err != nil {
+		return nil, resp, err
+	}
+	return pageOf([]*Group(items), resp), resp, nil
 }
 
-// GetGroupMembers lists a team's members and their roles.
-func (s *groupService) GetGroupMembers(ctx context.Context, group any, request *GroupListRequest, opts ...RequestOption) ([]*GroupMember, *Response, error) {
-	id, err := pathID(group)
+// ListMembers lists a team's members and their roles.
+func (s *GroupService) ListMembers(ctx context.Context, group AccountRef, request *ListMembershipOptions, opts ...RequestOption) (*Page[*GroupMember], *Response, error) {
+	id, err := group.segment()
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[[]*GroupMember](ctx, s.client, http.MethodGet, "groups/"+id+"/users", request, opts)
+	return listPage[*GroupMember](ctx, s.client, "groups/"+id+"/users", request, opts)
 }
 
 type UpdateGroupMemberRequest struct {
@@ -78,11 +81,16 @@ type UpdateGroupMemberRequest struct {
 }
 
 type DeleteGroupMemberResponse struct {
-	UserID json.Number `json:"user_id"`
+	UserID int64 `json:"user_id"`
 }
 
-// UpdateGroupMember changes the role of a team member.
-func (s *groupService) UpdateGroupMember(ctx context.Context, group, user any, request *UpdateGroupMemberRequest, opts ...RequestOption) (*GroupMember, *Response, error) {
+func (r *DeleteGroupMemberResponse) UnmarshalJSON(data []byte) error {
+	type response DeleteGroupMemberResponse
+	return decodeNumericFields(data, (*response)(r))
+}
+
+// UpdateMember changes the role of a team member.
+func (s *GroupService) UpdateMember(ctx context.Context, group, user AccountRef, request *UpdateGroupMemberRequest, opts ...RequestOption) (*GroupMember, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("group member update request is required")
 	}
@@ -96,8 +104,8 @@ func (s *groupService) UpdateGroupMember(ctx context.Context, group, user any, r
 	return execute[*GroupMember](ctx, s.client, http.MethodPut, path, request, opts)
 }
 
-// DeleteGroupMember removes a user from a team.
-func (s *groupService) DeleteGroupMember(ctx context.Context, group, user any, opts ...RequestOption) (*DeleteGroupMemberResponse, *Response, error) {
+// DeleteMember removes a user from a team.
+func (s *GroupService) DeleteMember(ctx context.Context, group, user AccountRef, opts ...RequestOption) (*DeleteGroupMemberResponse, *Response, error) {
 	path, err := groupMemberPath(group, user)
 	if err != nil {
 		return nil, nil, err
@@ -105,12 +113,12 @@ func (s *groupService) DeleteGroupMember(ctx context.Context, group, user any, o
 	return execute[*DeleteGroupMemberResponse](ctx, s.client, http.MethodDelete, path, nil, opts)
 }
 
-func groupMemberPath(group, user any) (string, error) {
-	groupID, err := pathID(group)
+func groupMemberPath(group, user AccountRef) (string, error) {
+	groupID, err := group.segment()
 	if err != nil {
 		return "", err
 	}
-	userID, err := pathID(user)
+	userID, err := user.segment()
 	if err != nil {
 		return "", err
 	}

@@ -2,8 +2,8 @@ package yuque
 
 import (
 	"context"
+	"errors"
 	"net/http"
-	"strconv"
 	"time"
 )
 
@@ -30,25 +30,20 @@ type DocVersionDetail struct {
 	Diff     string    `json:"diff"`
 }
 
-// GetDocVersions returns up to 100 published versions, newest first.
-func (s *docService) GetDocVersions(ctx context.Context, docID any, opts ...RequestOption) ([]*DocVersion, *Response, error) {
-	value, err := parseID(docID)
-	if err != nil {
-		return nil, nil, err
-	}
-	id, err := strconv.ParseInt(value, 10, 64)
-	if err != nil {
-		return nil, nil, err
+// ListVersions returns up to 100 published versions, newest first.
+func (s *DocService) ListVersions(ctx context.Context, docID int64, opts ...RequestOption) (*Page[*DocVersion], *Response, error) {
+	if docID <= 0 {
+		return nil, nil, errors.New("document ID must be positive")
 	}
 	request := struct {
 		DocID int64 `url:"doc_id"`
-	}{id}
-	return execute[[]*DocVersion](ctx, s.client, http.MethodGet, "doc_versions", request, opts)
+	}{docID}
+	return listPage[*DocVersion](ctx, s.client, "doc_versions", request, opts)
 }
 
-// GetDocVersion returns the content of an individual published version.
-func (s *docService) GetDocVersion(ctx context.Context, versionID any, opts ...RequestOption) (*DocVersionDetail, *Response, error) {
-	id, err := pathID(versionID)
+// GetVersion returns the content of an individual published version.
+func (s *DocService) GetVersion(ctx context.Context, versionID int64, opts ...RequestOption) (*DocVersionDetail, *Response, error) {
+	id, err := numericSegment(versionID)
 	if err != nil {
 		return nil, nil, err
 	}

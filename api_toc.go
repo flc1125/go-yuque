@@ -23,8 +23,8 @@ type TOC struct {
 	Title       string  `json:"title,omitempty"`        // 节点名称
 	URL         string  `json:"url,omitempty"`          // 节点 URL
 	Slug        string  `json:"slug,omitempty"`         // Deprecated 节点 URL
-	ID          int     `json:"id,omitempty"`           // Deprecated 文档 ID
-	DocID       int     `json:"doc_id,omitempty"`       // 文档 ID
+	ID          int64   `json:"id,omitempty"`           // Deprecated 文档 ID
+	DocID       int64   `json:"doc_id,omitempty"`       // 文档 ID
 	Level       int     `json:"level,omitempty"`        // 节点层级
 	Depth       int     `json:"depth,omitempty"`        // Deprecated 节点层级
 	OpenWindow  int     `json:"open_window,omitempty"`  // 是否在新窗口打开 (0:当前页打开, 1:新窗口打开)
@@ -55,7 +55,7 @@ func (t *TOC) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func decodeTOCID(data json.RawMessage, id *int) error {
+func decodeTOCID(data json.RawMessage, id *int64) error {
 	if bytes.Equal(data, []byte(`""`)) {
 		*id = 0
 		return nil
@@ -63,9 +63,9 @@ func decodeTOCID(data json.RawMessage, id *int) error {
 	return decodeJSONNumber(data, id)
 }
 
-// GetTOCs returns the flat table of contents for a repository.
-func (s *docService) GetTOCs(ctx context.Context, bookID any, opts ...RequestOption) ([]*TOC, *Response, error) {
-	repo, err := repoPath(bookID)
+// GetTOC returns the flat table of contents for a repository.
+func (s *RepoService) GetTOC(ctx context.Context, repository RepoRef, opts ...RequestOption) ([]*TOC, *Response, error) {
+	repo, err := repository.path()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -108,16 +108,16 @@ type UpdateTOCRequest struct {
 	Visible    *int    `json:"visible,omitempty"`
 }
 
-// UpdateTOCs changes the table of contents and returns the resulting nodes.
+// UpdateTOC changes the table of contents and returns the resulting nodes.
 // TOCActionRemove removes navigation nodes. The associated documents remain in the repository.
-func (s *docService) UpdateTOCs(ctx context.Context, bookID any, request *UpdateTOCRequest, opts ...RequestOption) ([]*TOC, *Response, error) {
+func (s *RepoService) UpdateTOC(ctx context.Context, repository RepoRef, request *UpdateTOCRequest, opts ...RequestOption) ([]*TOC, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("TOC update request is required")
 	}
 	if err := request.validate(); err != nil {
 		return nil, nil, err
 	}
-	repo, err := repoPath(bookID)
+	repo, err := repository.path()
 	if err != nil {
 		return nil, nil, err
 	}

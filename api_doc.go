@@ -9,20 +9,20 @@ import (
 	"time"
 )
 
-type docService struct {
+type DocService struct {
 	client *Client
 }
 
-type Doc struct {
-	ID               int        `json:"id,omitempty"`
+type Document struct {
+	ID               int64      `json:"id,omitempty"`
 	Type             DocType    `json:"type,omitempty"`
 	Slug             string     `json:"slug,omitempty"`
 	Title            string     `json:"title,omitempty"`
 	Description      string     `json:"description,omitempty"`
 	Cover            string     `json:"cover,omitempty"`
-	UserID           int        `json:"user_id,omitempty"`
-	BookID           int        `json:"book_id,omitempty"`
-	LastEditorID     int        `json:"last_editor_id,omitempty"`
+	UserID           int64      `json:"user_id,omitempty"`
+	RepoID           int64      `json:"book_id,omitempty"`
+	LastEditorID     int64      `json:"last_editor_id,omitempty"`
 	Public           AccessType `json:"public,omitempty"`
 	Status           int        `json:"status,omitempty"`
 	LikesCount       *int       `json:"likes_count,omitempty"`
@@ -41,22 +41,22 @@ type Doc struct {
 	Hits             int        `json:"hits,omitempty"`
 
 	// 以下字段是创建文档、获取文档详情等时才有的字段
-	Format          *DocFormat `json:"format,omitempty"`
-	BodyDraft       *string    `json:"body_draft,omitempty"`
-	Body            *string    `json:"body,omitempty"`
-	BodySheet       *string    `json:"body_sheet,omitempty"`
-	BodyTable       *string    `json:"body_table,omitempty"`
-	BodyHTML        *string    `json:"body_html,omitempty"`
-	BodyLake        *string    `json:"body_lake,omitempty"`
-	Book            *Book      `json:"book,omitempty"`
-	Creator         *User      `json:"creator,omitempty"`
-	Tags            []*DocTag  `json:"tags,omitempty"`
-	LatestVersionID int        `json:"latest_version_id,omitempty"`
+	Format          *DocFormat  `json:"format,omitempty"`
+	BodyDraft       *string     `json:"body_draft,omitempty"`
+	Body            *string     `json:"body,omitempty"`
+	BodySheet       *string     `json:"body_sheet,omitempty"`
+	BodyTable       *string     `json:"body_table,omitempty"`
+	BodyHTML        *string     `json:"body_html,omitempty"`
+	BodyLake        *string     `json:"body_lake,omitempty"`
+	Repository      *Repository `json:"book,omitempty"`
+	Creator         *User       `json:"creator,omitempty"`
+	Tags            []*DocTag   `json:"tags,omitempty"`
+	LatestVersionID int64       `json:"latest_version_id,omitempty"`
 }
 
 // UnmarshalJSON accepts numeric or string status codes and both tag representations.
-func (d *Doc) UnmarshalJSON(data []byte) error {
-	type doc Doc
+func (d *Document) UnmarshalJSON(data []byte) error {
+	type doc Document
 	wire := struct {
 		*doc
 		Status json.RawMessage    `json:"status"`
@@ -76,39 +76,25 @@ func (d *Doc) UnmarshalJSON(data []byte) error {
 }
 
 type DocTag struct {
-	ID        int       `json:"id,omitempty"`
+	ID        int64     `json:"id,omitempty"`
 	Title     string    `json:"title,omitempty"`
-	DocID     int       `json:"doc_id,omitempty"`
-	BookID    int       `json:"book_id,omitempty"`
-	UserID    int       `json:"user_id,omitempty"`
+	DocID     int64     `json:"doc_id,omitempty"`
+	RepoID    int64     `json:"book_id,omitempty"`
+	UserID    int64     `json:"user_id,omitempty"`
 	CreatedAt time.Time `json:"created_at,omitzero"`
 	UpdatedAt time.Time `json:"updated_at,omitzero"`
 }
 
-// GetDocs 获取知识库下的文档列表
-func (s *docService) GetDocs(ctx context.Context, bookID any, request *GetDocsRequest, opts ...RequestOption) (*GetDocsResponse, *Response, error) {
-	repo, err := repoPath(bookID)
+// List returns a page of documents in a repository.
+func (s *DocService) List(ctx context.Context, repository RepoRef, options *ListDocsOptions, opts ...RequestOption) (*Page[*Document], *Response, error) {
+	path, err := repository.path()
 	if err != nil {
 		return nil, nil, err
 	}
-
-	docs, resp, err := execute[[]*Doc](ctx, s.client, http.MethodGet, repo+"/docs", request, opts)
-	if err != nil {
-		return nil, resp, err
-	}
-
-	var total int
-	if meta := resp.meta(); meta != nil {
-		total = meta.Total
-	}
-
-	return &GetDocsResponse{
-		Total: total,
-		Docs:  docs,
-	}, resp, nil
+	return listPage[*Document](ctx, s.client, path+"/docs", options, opts)
 }
 
-type GetDocsRequest struct {
+type ListDocsOptions struct {
 	// 偏移量 [分页参数]
 	Offset *int `url:"offset,omitempty"`
 
@@ -133,85 +119,66 @@ type GetDocsRequest struct {
 	OptionalProperties *string `url:"optional_properties,omitempty"`
 }
 
-type GetDocsResponse struct {
-	Total int    `json:"total,omitempty"`
-	Docs  []*Doc `json:"docs,omitempty"`
-}
-
-// CreateDoc 创建文档
-//
-// 注意: 创建文档后不会自动添加到目录，需要调用"知识库目录更新接口"更新到目录中
-func (s *docService) CreateDoc(ctx context.Context, bookID any, request *CreateDocRequest, opts ...RequestOption) (*Doc, *Response, error) {
-	if request == nil || request.Body == nil {
-		return nil, nil, errors.New("document body is required")
-	}
-	repo, err := repoPath(bookID)
+// Create creates a document. Use Repos.UpdateTOC to add it to the table of contents.
+func (s *DocService) Create(ctx context.Context, repository RepoRef, request CreateDocRequest, opts ...RequestOption) (*Document, *Response, error) {
+	path, err := repository.path()
 	if err != nil {
 		return nil, nil, err
 	}
-
-	return execute[*Doc](ctx, s.client, http.MethodPost, repo+"/docs", request, opts)
+	return execute[*Document](ctx, s.client, http.MethodPost, path+"/docs", request, opts)
 }
 
-// GetDoc 获取文档详情
-//
-// bookID: 知识库 ID 或 命名空间(group_login/book_slug)
-// docID: 文档 ID 或 slug
-func (s *docService) GetDoc(ctx context.Context, bookID, docID any, opts ...RequestOption) (*Doc, *Response, error) {
-	return s.GetDocWithQuery(ctx, bookID, docID, nil, opts...)
-}
-
-// GetDocRequest controls table pagination when fetching document details.
-type GetDocRequest struct {
+// GetDocOptions controls table pagination when fetching document details.
+type GetDocOptions struct {
 	Page     *int `url:"page,omitempty"`
 	PageSize *int `url:"page_size,omitempty"`
 }
 
-// GetDocWithQuery fetches a document in a repository with optional table pagination.
-func (s *docService) GetDocWithQuery(ctx context.Context, bookID, docID any, request *GetDocRequest, opts ...RequestOption) (*Doc, *Response, error) {
-	path, err := docPath(bookID, docID)
+// Get fetches a document in a repository with optional table pagination.
+func (s *DocService) Get(ctx context.Context, repository RepoRef, document DocRef, request *GetDocOptions, opts ...RequestOption) (*Document, *Response, error) {
+	path, err := docPath(repository, document)
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[*Doc](ctx, s.client, http.MethodGet, path, request, opts)
+	return execute[*Document](ctx, s.client, http.MethodGet, path, request, opts)
 }
 
-// GetDocByID fetches document details without a repository identifier.
-func (s *docService) GetDocByID(ctx context.Context, docID any, request *GetDocRequest, opts ...RequestOption) (*Doc, *Response, error) {
-	id, err := pathID(docID)
+// GetByID fetches document details without a repository identifier.
+func (s *DocService) GetByID(ctx context.Context, docID int64, request *GetDocOptions, opts ...RequestOption) (*Document, *Response, error) {
+	id, err := numericSegment(docID)
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[*Doc](ctx, s.client, http.MethodGet, "repos/docs/"+id, request, opts)
+	return execute[*Document](ctx, s.client, http.MethodGet, "repos/docs/"+id, request, opts)
 }
 
-// UpdateDoc applies the supplied fields to a document.
-func (s *docService) UpdateDoc(ctx context.Context, bookID, docID any, request *UpdateDocRequest, opts ...RequestOption) (*Doc, *Response, error) {
+// Update applies the supplied fields to a document.
+func (s *DocService) Update(ctx context.Context, repository RepoRef, document DocRef, request *UpdateDocRequest, opts ...RequestOption) (*Document, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("document update request is required")
 	}
-	path, err := docPath(bookID, docID)
+	path, err := docPath(repository, document)
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[*Doc](ctx, s.client, http.MethodPut, path, request, opts)
+	return execute[*Document](ctx, s.client, http.MethodPut, path, request, opts)
 }
 
-// DeleteDoc deletes a document in the specified repository.
-func (s *docService) DeleteDoc(ctx context.Context, bookID, docID any, opts ...RequestOption) (*Doc, *Response, error) {
-	path, err := docPath(bookID, docID)
+// Delete deletes a document in the specified repository.
+func (s *DocService) Delete(ctx context.Context, repository RepoRef, document DocRef, opts ...RequestOption) (*Document, *Response, error) {
+	path, err := docPath(repository, document)
 	if err != nil {
 		return nil, nil, err
 	}
-	return execute[*Doc](ctx, s.client, http.MethodDelete, path, nil, opts)
+	return execute[*Document](ctx, s.client, http.MethodDelete, path, nil, opts)
 }
 
-func docPath(bookID, docID any) (string, error) {
-	repo, err := repoPath(bookID)
+func docPath(repository RepoRef, document DocRef) (string, error) {
+	repo, err := repository.path()
 	if err != nil {
 		return "", err
 	}
-	id, err := pathID(docID)
+	id, err := document.segment()
 	if err != nil {
 		return "", err
 	}
@@ -223,7 +190,7 @@ type CreateDocRequest struct {
 	Title  *string     `json:"title,omitempty"`  // 标题，默认：无标题
 	Public *AccessType `json:"public,omitempty"` // 公开性 (0:私密, 1:公开, 2:企业内公开) 不填则继承知识库的公开性
 	Format *DocFormat  `json:"format,omitempty"` // 内容格式 (markdown:Markdown 格式, html:HTML 标准格式, lake:语雀 Lake 格式) 不填则默认为 markdown
-	Body   *string     `json:"body,omitempty"`   // 正文内容
+	Body   string      `json:"body"`             // 正文内容
 }
 
 // UpdateDocRequest distinguishes omitted fields from explicit zero or empty values.

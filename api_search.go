@@ -4,12 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 )
-
-type searchService struct {
-	client *Client
-}
 
 type SearchType string
 
@@ -42,41 +37,32 @@ type SearchResult struct {
 }
 
 // Document decodes a document target. Other result types return a nil document.
-func (r *SearchResult) Document() (*Doc, error) {
+func (r *SearchResult) Document() (*Document, error) {
 	if r.Type != SearchTypeDoc || len(r.Target) == 0 {
 		return nil, nil
 	}
-	var doc *Doc
+	var doc *Document
 	err := json.Unmarshal(r.Target, &doc)
 	return doc, err
 }
 
 // Repository decodes a repository target. Other result types return a nil repository.
-func (r *SearchResult) Repository() (*Book, error) {
+func (r *SearchResult) Repository() (*Repository, error) {
 	if r.Type != SearchTypeRepo || len(r.Target) == 0 {
 		return nil, nil
 	}
-	var book *Book
+	var book *Repository
 	err := json.Unmarshal(r.Target, &book)
 	return book, err
 }
 
-type SearchResponse struct {
-	Results []*SearchResult
-	Meta    *Meta
-}
-
 // Search returns results matching the required query and resource type.
-func (s *searchService) Search(ctx context.Context, request *SearchRequest, opts ...RequestOption) (*SearchResponse, *Response, error) {
+func (c *Client) Search(ctx context.Context, request *SearchRequest, opts ...RequestOption) (*Page[*SearchResult], *Response, error) {
 	if request == nil || request.Query == "" {
 		return nil, nil, errors.New("search query is required")
 	}
 	if request.Type != SearchTypeDoc && request.Type != SearchTypeRepo {
 		return nil, nil, errors.New("search type must be doc or repo")
 	}
-	results, resp, err := execute[[]*SearchResult](ctx, s.client, http.MethodGet, "search", request, opts)
-	if err != nil {
-		return nil, resp, err
-	}
-	return &SearchResponse{Results: results, Meta: resp.meta()}, resp, nil
+	return listPage[*SearchResult](ctx, c, "search", request, opts)
 }

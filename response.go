@@ -7,85 +7,80 @@ import (
 	"net/http"
 )
 
-// Response represents an API response.
+// Response contains HTTP metadata for a completed request.
 type Response struct {
-	*http.Response
-	rawBody *RawBody
+	StatusCode int
+	Header     http.Header
+	Meta       *Meta
 }
 
-func (r *Response) meta() *Meta {
-	if r.rawBody == nil {
-		return nil
-	}
-	return r.rawBody.Meta
-}
-
+// Meta contains pagination information returned by Yuque.
 type Meta struct {
-	Total    int `json:"total,omitempty"`
-	PageNo   int `json:"pageNo,omitempty"`
-	PageSize int `json:"pageSize,omitempty"`
+	Total    *int `json:"total,omitempty"`
+	PageNo   *int `json:"pageNo,omitempty"`
+	PageSize *int `json:"pageSize,omitempty"`
 }
 
-// RawBody represents a raw body.
-type RawBody struct {
-	Status  int             `json:"status,omitempty"`
-	Success *bool           `json:"success,omitempty"`
-	Meta    *Meta           `json:"meta,omitempty"`
-	Data    json.RawMessage `json:"data,omitempty"`
-	Message string          `json:"info,omitempty"`
+type envelope struct {
+	Status  json.RawMessage `json:"status"`
+	Code    json.RawMessage `json:"code"`
+	Success *bool           `json:"success"`
+	Meta    *Meta           `json:"meta"`
+	Data    json.RawMessage `json:"data"`
+	Info    string          `json:"info"`
+	Message string          `json:"message"`
 }
 
-func decodeErrorResponse(resp *http.Response, rawBody *RawBody) *ErrorResponse {
-	var envelope struct {
-		RawBody
-		Message string `json:"message"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
-		return &ErrorResponse{response: resp, err: err}
-	}
+// ErrInvalidResponse indicates that a successful HTTP response did not match the API contract.
+var ErrInvalidResponse = errors.New("invalid Yuque response")
 
-	*rawBody = envelope.RawBody
-	if rawBody.Status == 0 {
-		rawBody.Status = resp.StatusCode
-	}
-	if rawBody.Message == "" {
-		rawBody.Message = envelope.Message
-	}
-	if rawBody.Message == "" {
-		rawBody.Message = http.StatusText(resp.StatusCode)
-	}
-
-	return &ErrorResponse{
-		response: resp,
-		rawBody:  rawBody,
-		err:      errors.New(rawBody.Message),
-	}
+// APIError describes an unsuccessful operation reported by Yuque.
+type APIError struct {
+	StatusCode int
+	Code       string
+	Message    string
+	cause      error
 }
 
-// ErrorResponse represents a yuque error response.
-type ErrorResponse struct {
-	response *http.Response
-	rawBody  *RawBody
-	err      error
-}
-
-func (e *ErrorResponse) Error() string {
-	if e.rawBody != nil {
-		return fmt.Sprintf("code: %d, info: %s", e.rawBody.Status, e.rawBody.Message)
+func (e *APIError) Error() string {
+	if e.Code != "" {
+		return fmt.Sprintf("yuque HTTP %d (code %s): %s", e.StatusCode, e.Code, e.Message)
 	}
+	return fmt.Sprintf("yuque HTTP %d: %s", e.StatusCode, e.Message)
+}
 
-	if e.response != nil {
-		return fmt.Sprintf("status code: %d, err: %v", e.response.StatusCode, e.err)
+func (e *APIError) Unwrap() error {
+	return e.cause
+}
+
+func (e envelope) apiError(status int, cause error) *APIError {
+	code := apiCode(e.Code)
+	if code == "" {
+		code = apiCode(e.Status)
 	}
-
-	return e.err.Error()
+	message := e.Info
+	if message == "" {
+		message = e.Message
+	}
+	if message == "" {
+		message = "operation failed"
+		if status < http.StatusOK || status >= http.StatusMultipleChoices {
+			if reason := http.StatusText(status); reason != "" {
+				message = reason
+			}
+		}
+	}
+	return &APIError{StatusCode: status, Code: code, Message: message, cause: cause}
 }
 
-func (e *ErrorResponse) Unwrap() error {
-	return e.err
-}
-
-func IsErrorResponse(err error) bool {
-	var e *ErrorResponse
-	return errors.As(err, &e)
+func apiCode(data json.RawMessage) string {
+	var text string
+	if json.Unmarshal(data, &text) == nil {
+		return text
+	}
+	var number json.Number
+	if json.Unmarshal(data, &number) == nil {
+		return number.String()
+	}
+	return ""
 }

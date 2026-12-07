@@ -27,6 +27,22 @@ func TestDocService_UpdateTOCs(t *testing.T) {
 			body: `{"action":"appendNode","action_mode":"child","target_uuid":"parent","doc_ids":[12,13],"type":"DOC","visible":0}`,
 		},
 		{
+			name: "insert title", bookID: RepoByID(42), path: "/repos/42/toc",
+			req: UpdateTOCRequest{
+				Action: TOCActionPrepend, ActionMode: TOCActionModeChild,
+				TargetUUID: "parent", Type: TOCTypeTitle, Title: new("Guides"),
+			},
+			body: `{"action":"prependNode","action_mode":"child","target_uuid":"parent","type":"TITLE","title":"Guides"}`,
+		},
+		{
+			name: "append link", bookID: RepoByID(42), path: "/repos/42/toc",
+			req: UpdateTOCRequest{
+				Action: TOCActionAppend, ActionMode: TOCActionModeSibling,
+				TargetUUID: "anchor", Type: TOCTypeLink, Title: new("Guide"), URL: new("https://example.com"),
+			},
+			body: `{"action":"appendNode","action_mode":"sibling","target_uuid":"anchor","type":"LINK","title":"Guide","url":"https://example.com"}`,
+		},
+		{
 			name: "move", bookID: RepoByID(42), path: "/repos/42/toc",
 			req: UpdateTOCRequest{
 				Action: TOCActionPrepend, ActionMode: TOCActionModeSibling, TargetUUID: "anchor", NodeUUID: "node",
@@ -67,15 +83,47 @@ func TestDocService_UpdateTOCs(t *testing.T) {
 	}
 }
 
-func TestDocService_RejectsIncompleteTOCUpdate(t *testing.T) {
-	var service repoService
-	_, _, err := service.UpdateTOC(ctx, RepoByID(42), &UpdateTOCRequest{
-		Action: TOCActionAppend, ActionMode: TOCActionModeChild, Type: TOCTypeDoc,
-	})
-	require.ErrorContains(t, err, "doc_ids")
-
-	_, _, err = service.UpdateTOC(ctx, RepoByID(42), &UpdateTOCRequest{
-		Action: TOCActionRemove, ActionMode: TOCActionModeChild,
-	})
-	require.ErrorContains(t, err, "node_uuid")
+func TestRepoService_RejectsInvalidTOCUpdates(t *testing.T) {
+	tests := []struct {
+		name    string
+		request *UpdateTOCRequest
+		want    string
+	}{
+		{"missing request", nil, "request is required"},
+		{"invalid action mode", &UpdateTOCRequest{Action: TOCActionAppend}, "action_mode"},
+		{"unknown action", &UpdateTOCRequest{Action: "replaceNode", ActionMode: TOCActionModeChild}, "invalid TOC action"},
+		{"missing document IDs", &UpdateTOCRequest{
+			Action: TOCActionAppend, ActionMode: TOCActionModeChild, Type: TOCTypeDoc,
+		}, "doc_ids"},
+		{"missing title", &UpdateTOCRequest{
+			Action: TOCActionAppend, ActionMode: TOCActionModeChild, Type: TOCTypeTitle,
+		}, "title is required"},
+		{"missing link URL", &UpdateTOCRequest{
+			Action: TOCActionAppend, ActionMode: TOCActionModeChild, Type: TOCTypeLink, Title: new("Guide"),
+		}, "title and url"},
+		{"unknown node type", &UpdateTOCRequest{
+			Action: TOCActionAppend, ActionMode: TOCActionModeChild, Type: "FOLDER",
+		}, "invalid TOC node type"},
+		{"unsupported sibling creation", &UpdateTOCRequest{
+			Action: TOCActionPrepend, ActionMode: TOCActionModeSibling, Type: TOCTypeTitle, Title: new("Guides"),
+		}, "only supports child mode"},
+		{"missing move target", &UpdateTOCRequest{
+			Action: TOCActionAppend, ActionMode: TOCActionModeChild, NodeUUID: "node",
+		}, "target_uuid"},
+		{"missing node to remove", &UpdateTOCRequest{
+			Action: TOCActionRemove, ActionMode: TOCActionModeChild,
+		}, "node_uuid"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				t.Errorf("invalid TOC update reached the server: %s %s", r.Method, r.URL.Path)
+				w.WriteHeader(http.StatusBadRequest)
+			}))
+			nodes, response, err := client.Repos.UpdateTOC(t.Context(), RepoByID(42), tt.request)
+			require.ErrorContains(t, err, tt.want)
+			assert.Nil(t, nodes)
+			assert.Nil(t, response)
+		})
+	}
 }

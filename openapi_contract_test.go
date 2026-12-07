@@ -26,6 +26,7 @@ type contractVerifier struct {
 	t      *testing.T
 	routes map[string]routeContract
 	seen   map[string]bool
+	status int
 	key    string
 	path   string
 	data   string
@@ -41,12 +42,22 @@ func (v *contractVerifier) expect(method, pattern, path, data string) {
 	require.False(v.t, v.seen[v.key], "duplicate route %s", v.key)
 }
 
-func (v *contractVerifier) checkResult(_ any, response *yuque.Response, err error) {
+func (v *contractVerifier) checkResult(result any, response *yuque.Response, err error) {
 	v.t.Helper()
-	require.NoError(v.t, err)
-	require.NotNil(v.t, response)
-	require.Equal(v.t, http.StatusOK, response.StatusCode)
 	require.Empty(v.t, v.key, "route did not reach the transport")
+	require.NotNil(v.t, response)
+	require.Equal(v.t, v.status, response.StatusCode)
+	require.Equal(v.t, "contract-request", response.Header.Get("X-Request-Id"))
+	if v.status == http.StatusOK {
+		require.NoError(v.t, err)
+		return
+	}
+	require.Nil(v.t, result)
+	var apiErr *yuque.APIError
+	require.ErrorAs(v.t, err, &apiErr)
+	assert.Equal(v.t, v.status, apiErr.StatusCode)
+	assert.Equal(v.t, "forbidden", apiErr.Code)
+	assert.Equal(v.t, "permission denied", apiErr.Message)
 }
 
 func (v *contractVerifier) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -67,10 +78,14 @@ func (v *contractVerifier) RoundTrip(r *http.Request) (*http.Response, error) {
 
 	v.seen[v.key] = true
 	v.key = ""
+	body := `{"success":true,"data":` + v.data + "}"
+	if v.status == http.StatusForbidden {
+		body = `{"code":"forbidden","message":"permission denied"}`
+	}
 	return &http.Response{
-		StatusCode: http.StatusOK,
-		Header:     make(http.Header),
-		Body:       io.NopCloser(strings.NewReader(`{"success":true,"data":` + v.data + "}")),
+		StatusCode: v.status,
+		Header:     http.Header{"X-Request-Id": {"contract-request"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
 	}, nil
 }
 
@@ -100,25 +115,42 @@ func TestOpenAPIContract(t *testing.T) {
 	require.NoError(t, json.Unmarshal(content, &snapshot))
 	require.Len(t, snapshot.Operations, 45)
 
-	verify := &contractVerifier{t: t, routes: snapshot.Operations, seen: make(map[string]bool)}
+	for _, scenario := range []struct {
+		name   string
+		status int
+	}{
+		{"success", http.StatusOK},
+		{"permission denied", http.StatusForbidden},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			verify := &contractVerifier{
+				t: t, routes: snapshot.Operations, seen: make(map[string]bool), status: scenario.status,
+			}
+			verify.checkRoutes()
+		})
+	}
+}
+
+func (v *contractVerifier) checkRoutes() {
+	t := v.t
 	client, err := yuque.NewClient("contract-token",
 		yuque.WithBaseURL("https://contract.invalid/api/v2/"),
-		yuque.WithHTTPClient(&http.Client{Transport: verify}),
+		yuque.WithHTTPClient(&http.Client{Transport: v}),
 		yuque.WithRetryPolicy(yuque.RetryPolicy{}),
 	)
 	require.NoError(t, err)
 
 	ctx := t.Context()
-	checkAccountRoutes(ctx, client, verify)
-	checkOwnerRoutes(ctx, client, verify)
-	checkRepositoryRoutes(ctx, client, verify)
-	checkDocLookupRoutes(ctx, client, verify)
-	checkStatisticsRoutes(ctx, client, verify)
-	checkExtensionRoutes(ctx, client, verify)
+	checkAccountRoutes(ctx, client, v)
+	checkOwnerRoutes(ctx, client, v)
+	checkRepositoryRoutes(ctx, client, v)
+	checkDocLookupRoutes(ctx, client, v)
+	checkStatisticsRoutes(ctx, client, v)
+	checkExtensionRoutes(ctx, client, v)
 
 	var missing []string
-	for key := range verify.routes {
-		if !verify.seen[key] {
+	for key := range v.routes {
+		if !v.seen[key] {
 			missing = append(missing, key)
 		}
 	}

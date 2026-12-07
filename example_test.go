@@ -4,23 +4,19 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os"
 
-	yuque "github.com/flc1125/go-yuque"
+	"github.com/flc1125/go-yuque"
 )
 
-func ExampleDocService_List() {
-	client, err := yuque.NewClient(os.Getenv("YUQUE_TOKEN"))
+func ExampleUserService_Me() {
+	client, err := yuque.NewClient("your-token")
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	repo := yuque.RepoBySlug("team", "handbook")
-	page, _, err := client.Docs.List(context.Background(), repo, &yuque.ListDocsOptions{Limit: new(20)})
+	user, _, err := client.Users.Me(context.Background())
 	if err != nil {
 		log.Fatal(err)
 	}
-	for _, doc := range page.Items {
-		fmt.Println(doc.ID, doc.Title)
-	}
+	fmt.Println(user.Login)
 }

@@ -1,97 +1,88 @@
-# 🚀 Go-Yuque-SDK
+<p align="center">
+  <img src="internal/arts/logo.png" alt="go-yuque logo" width="400">
+</p>
 
-![Supported Go Versions](https://img.shields.io/badge/Go-%3E%3D1.26-blue)
-[![Package Version](https://badgen.net/github/release/flc1125/go-yuque/stable)](https://github.com/flc1125/go-yuque/releases)
-[![GoDoc](https://pkg.go.dev/badge/github.com/flc1125/go-yuque)](https://pkg.go.dev/github.com/flc1125/go-yuque)
-[![codecov](https://codecov.io/gh/flc1125/go-yuque/graph/badge.svg?token=Q9swL8mlGG)](https://codecov.io/gh/flc1125/go-yuque)
-[![lint](https://github.com/flc1125/go-yuque/actions/workflows/lint.yml/badge.svg)](https://github.com/flc1125/go-yuque/actions/workflows/lint.yml)
-[![tests](https://github.com/flc1125/go-yuque/actions/workflows/test.yml/badge.svg)](https://github.com/flc1125/go-yuque/actions/workflows/test.yml)
-[![MIT license](https://img.shields.io/badge/license-MIT-brightgreen.svg)](https://opensource.org/licenses/MIT)
+<h1 align="center">Youdu SDK for Go</h1>
 
-The Go-Yuque-SDK is a Go client library for accessing the [Yuque API](https://www.yuque.com/).
+<p align="center">
+  <a href="#install"><img src="https://img.shields.io/badge/Go-%3E%3D1.26.0-blue" alt="Go 1.26.0 or later"></a>
+  <a href="https://pkg.go.dev/github.com/flc1125/go-yuque"><img src="https://pkg.go.dev/badge/github.com/flc1125/go-yuque.svg" alt="Go Reference"></a>
+  <a href="https://github.com/flc1125/go-yuque/releases/latest"><img src="https://img.shields.io/github/v/release/flc1125/go-yuque" alt="Latest release"></a>
+  <a href="https://github.com/flc1125/go-yuque/actions/workflows/test.yml"><img src="https://github.com/flc1125/go-yuque/actions/workflows/test.yml/badge.svg" alt="Go test workflow"></a>
+  <a href="https://github.com/flc1125/go-yuque/actions/workflows/lint.yml"><img src="https://github.com/flc1125/go-yuque/actions/workflows/lint.yml/badge.svg" alt="Go lint workflow"></a>
+  <a href="https://app.codecov.io/gh/flc1125/go-yuque"><img src="https://codecov.io/gh/flc1125/go-yuque/branch/main/graph/badge.svg" alt="Codecov"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+</p>
 
-> [!WARNING]  
-> 
-> This is currently still a non-stable version, is not recommended for production use.
+<a name="install"></a>
 
-If you encounter any issues, you are welcome to [submit an issue](https://github.com/flc1125/go-yuque/issues/new).
+## 📦 Install
 
-## 📥 Installation
+Requires Go 1.26 or later.
 
-```bash
+```sh
 go get github.com/flc1125/go-yuque
 ```
 
-## ✨ Features
+## 🚀 Quick start
 
-See [features.md](features.md) for the supported operations.
-
-The SDK covers the 38 operations in the July 22, 2026 OpenAPI 2.0.1 specification and the seven note and board operations in the [official CLI specification](https://github.com/yuque/yuque-open-cli/blob/main/spec/yuque-openapi.yaml).
-
-## Usage
+Replace `your-token` with a Yuque API token. This example prints the authenticated account's login.
 
 ```go
-client, err := yuque.NewClient(token)
-if err != nil {
-    return err
-}
+package main
 
-repo := yuque.RepoBySlug("team", "handbook")
-page, _, err := client.Docs.List(ctx, repo, &yuque.ListDocsOptions{Limit: new(20)})
-if err != nil {
-    return err
-}
-for _, doc := range page.Items {
-    fmt.Println(doc.ID, doc.Title)
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/flc1125/go-yuque"
+)
+
+func main() {
+	client, err := yuque.NewClient("your-token")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	user, _, err := client.Users.Me(context.Background())
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(user.Login)
 }
 ```
 
-For Yuque spaces, pass the full API base URL, such as
-`yuque.WithBaseURL("https://your-space.yuque.com/api/v2/")`.
-Use `RepoByID`, `DocByID` and `AccountByID` for numeric identifiers,
-or use `RepoBySlug`, `DocBySlug` and `AccountByLogin` for paths and logins.
+For a Yuque space, pass `yuque.WithBaseURL("https://your-space.yuque.com/api/v2/")` to `NewClient`.
 
-Service calls return the result, HTTP status and headers, and an error.
-Use `errors.As(err, &apiErr)` with a `*yuque.APIError` to inspect the HTTP
-status, Yuque code and message. `errors.Is(err, yuque.ErrInvalidResponse)`
-identifies successful HTTP responses that did not match the expected contract.
+## 📚 API coverage
 
-The default timeout is 30 seconds, including retries. Use `WithTimeout`
-and `WithRetryPolicy` to configure it. If your HTTP transport handles retries,
-pass `yuque.WithRetryPolicy(yuque.RetryPolicy{})`. The SDK retries read methods,
-follows same-origin redirects for reads, and treats write redirects as errors.
-
-## Migrating to v0.5
-
-| Previous API | New API |
+| Client entry | Operations |
 | --- | --- |
-| `UserService.Hello`, `UserService.GetUser` | `Users.Ping`, `Users.Me` |
-| `DocService.GetDocs`, `DocService.GetDoc` | `Docs.List`, `Docs.Get` |
-| `DocService.GetDocWithQuery`, `DocService.GetDocByID` | `Docs.Get` with `GetDocOptions`, `Docs.GetByID` with an `int64` |
-| `DocService.GetTOCs`, `DocService.UpdateTOCs` | `Repos.GetTOC`, `Repos.UpdateTOC` |
-| `RepoService`, `GroupService` | `Repos`, `Groups` |
-| `SearchService.Search`, `StatisticService` | `Search`, `Statistics` |
-| `NoteService`, `BoardService` | `Notes`, `Boards` |
-| `Doc.Book`, `Doc`, `Book`, `BookType` | `Document.Repository`, `Document`, `Repository`, `RepositoryType` |
-| `WithToken` | Pass the token to `NewClient` |
-| `NewRetryableHTTPClient` and its options | `WithRetryPolicy` and `WithHTTPClient` |
-| `WithRequestBasicAuth` | Use a custom HTTP transport for servers that need additional authentication |
-| `ErrorResponse` and `IsErrorResponse` | `APIError` and `errors.As` |
-| `Response.Response` | Read `StatusCode`, `Header` and `Meta` directly from the SDK response |
-| `Client.NewRequest`, `Client.Do` | Use the resource methods or an ordinary `http.Client` for endpoints outside the SDK |
+| `Docs` and `Repos` | Read, write, and delete documents and repositories. Read document versions and manage repository tables of contents. |
+| `Users` and `Groups` | Check a token, read the current account, list teams and members, and manage memberships. |
+| `Search` and `Statistics` | Search documents and repositories. Read team, member, repository, and document statistics. |
+| `Notes` and `Boards` | List, read, create, and update short notes. Read, create, and update structured boards. |
 
-List methods expose `Items` and optional page metadata. For example, a nil
-`Total` means the endpoint omitted the count. Notes expose pinned items in
-`Pinned`. Resource IDs and statistic counts now use `int64` fields.
-The SDK accepts quoted numbers in statistics and decodes them into numeric fields.
-For note creation, inspect the returned error to detect a failed operation.
-Use value requests for document, repository and note creation. Update requests
-continue to use pointers for fields where omission differs from an empty or zero value.
+Find method signatures and request options in the [package documentation](https://pkg.go.dev/github.com/flc1125/go-yuque).
 
-The [contract fixture](internal/testdata/openapi-contract.json) records the
-specification sources and the method, route and request fields checked by
-`go test ./...`.
+## ⚙️ Client behavior
 
-## 📜 License
+- **Resource references.** Use `RepoByID`, `DocByID`, and `AccountByID` with numeric IDs, or `RepoBySlug`, `DocBySlug`, and `AccountByLogin` with slugs and logins.
+- **Pagination.** Paginated results expose `Items` and optional metadata. For example, a nil `Total` means Yuque omitted the count. Note lists also expose pinned entries in `Pinned`.
+- **Errors.** Service calls return the result, response metadata, and an error. Read HTTP status and headers from `Response` when available. Use `errors.As` with `*yuque.APIError` for HTTP or API failures and `errors.Is(err, yuque.ErrInvalidResponse)` for response contract errors.
+- **Timeouts and retries.** The default timeout is 30 seconds, including retries. Read requests may be retried and can follow same-origin redirects. Write redirects return an error. Configure these behaviors with `WithTimeout`, `WithRetryPolicy`, and `WithHTTPClient`. If your transport already handles retries, pass `WithRetryPolicy(yuque.RetryPolicy{})`.
+- **Testing with mocks.** Client fields such as `Docs` and `Groups` expose interfaces. Depend on the interface in application code or assign a test implementation to the corresponding field.
 
-The MIT License (MIT). Please see [License File](LICENSE) for more information.
+## 🛠️ Development
+
+```sh
+go test -race ./...
+make lint
+```
+
+The [contract fixture](internal/testdata/openapi-contract.json) pins the specification sources for the tests covering all 45 routes. Developer tools use a separate Go module in [internal/tools](internal/tools/go.mod).
+
+## ⚖️ License
+
+[MIT](LICENSE)

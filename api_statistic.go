@@ -2,7 +2,6 @@ package yuque
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 )
 
@@ -12,12 +11,12 @@ type statisticService struct {
 
 // GetGroupStatistics 团队.汇总统计数据
 func (s *statisticService) GetGroupStatistics(ctx context.Context, login any, opts ...RequestOption) (*GetGroupStatisticsResponse, *Response, error) {
-	lid, err := parseID(login)
+	lid, err := pathID(login)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	req, err := s.client.NewRequest(ctx, http.MethodGet, fmt.Sprintf("groups/%s/statistics", lid), nil, opts)
+	req, err := s.client.NewRequest(ctx, http.MethodGet, "groups/"+lid+"/statistics", nil, opts)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -19,7 +18,9 @@ const (
 	defaultUserAgent = "go-yuque"
 )
 
-var defaultHTTPClient = NewRetryableHTTPClient()
+var defaultHTTPClient = &http.Client{
+	Transport: readRetryTransport{reads: NewRetryableHTTPClient().Transport},
+}
 
 type Client struct {
 	// baseURL for API requests.
@@ -34,19 +35,17 @@ type Client struct {
 	// httpClient is the HTTP client used to communicate with the API.
 	httpClient *http.Client
 
-	// services used for talking to different parts of the Tapd API.
+	// Services provide access to the different parts of the Yuque API.
 	UserService      *userService
 	DocService       *docService
 	StatisticService *statisticService
 }
 
-// NewClient returns a new Tapd API client.
-// Alias for NewBasicAuthClient.
+// NewClient returns a new Yuque API client authenticated with a token.
 func NewClient(token string, opts ...ClientOption) (*Client, error) {
 	return newClient(append(opts, WithToken(token))...)
 }
 
-// newClient returns a new Tapd API client.
 func newClient(opts ...ClientOption) (*Client, error) {
 	c := &Client{
 		userAgent:  defaultUserAgent,
@@ -84,13 +83,16 @@ func (c *Client) setup() error {
 
 // setBaseURL sets the base URL for API requests to a custom endpoint.
 func (c *Client) setBaseURL(urlStr string) error {
-	if !strings.HasSuffix(urlStr, "/") {
-		urlStr += "/"
-	}
-
 	baseURL, err := url.Parse(urlStr)
 	if err != nil {
 		return err
+	}
+
+	if !strings.HasSuffix(baseURL.Path, "/") {
+		baseURL.Path += "/"
+		if baseURL.RawPath != "" {
+			baseURL.RawPath += "/"
+		}
 	}
 
 	c.baseURL = baseURL
@@ -106,7 +108,7 @@ func (c *Client) NewRequest(ctx context.Context, method, path string, data any, 
 	}
 
 	// Set the encoded path data
-	u.RawPath = c.baseURL.Path + path
+	u.RawPath = c.baseURL.EscapedPath() + path
 	u.Path = c.baseURL.Path + unescaped
 
 	// Create a request specific headers map.
@@ -127,7 +129,7 @@ func (c *Client) NewRequest(ctx context.Context, method, path string, data any, 
 			if err != nil {
 				return nil, err
 			}
-			body = io.NopCloser(bytes.NewReader(b))
+			body = bytes.NewReader(b)
 		}
 	case data != nil:
 		q, err := query.Values(data)
@@ -168,26 +170,40 @@ func (c *Client) Do(req *http.Request, v any) (*Response, error) {
 	defer resp.Body.Close()              //nolint:errcheck
 	defer io.Copy(io.Discard, resp.Body) //nolint:errcheck
 
-	// decode response body
 	var rawBody RawBody
-	if err := json.NewDecoder(resp.Body).Decode(&rawBody); err != nil {
-		return nil, err
+	result := &Response{Response: resp, rawBody: &rawBody}
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return result, decodeErrorResponse(resp, &rawBody)
+	}
+	if resp.StatusCode == http.StatusNoContent {
+		return result, nil
 	}
 
-	// check status
-	if resp.StatusCode != http.StatusOK {
-		return nil, &ErrorResponse{
-			response: resp,
-			rawBody:  &rawBody,
-			err:      errors.New(rawBody.Message),
-		}
+	if err := json.NewDecoder(resp.Body).Decode(&rawBody); err != nil {
+		return result, err
 	}
 
 	if v != nil {
 		if err := json.Unmarshal(rawBody.Data, v); err != nil {
-			return nil, err
+			return result, err
 		}
 	}
 
-	return &Response{Response: resp, rawBody: &rawBody}, nil
+	return result, nil
+}
+
+func execute[T any](ctx context.Context, client *Client, method, path string, data any, opts []RequestOption) (T, *Response, error) {
+	var result T
+	req, err := client.NewRequest(ctx, method, path, data, opts)
+	if err != nil {
+		return result, nil, err
+	}
+
+	resp, err := client.Do(req, &result)
+	if err != nil {
+		var zero T
+		return zero, resp, err
+	}
+
+	return result, resp, nil
 }

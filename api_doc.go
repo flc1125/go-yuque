@@ -2,7 +2,6 @@ package yuque
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"time"
 )
@@ -62,12 +61,12 @@ type DocTag struct {
 
 // GetDocs 获取知识库下的文档列表
 func (s *docService) GetDocs(ctx context.Context, bookID any, request *GetDocsRequest, opts ...RequestOption) (*GetDocsResponse, *Response, error) {
-	bid, err := parseID(bookID)
+	repo, err := repoPath(bookID)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	req, err := s.client.NewRequest(ctx, http.MethodGet, fmt.Sprintf("repos/%s/docs", bid), request, opts)
+	req, err := s.client.NewRequest(ctx, http.MethodGet, repo+"/docs", request, opts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -117,12 +116,12 @@ type GetDocsResponse struct {
 //
 // 注意: 创建文档后不会自动添加到目录，需要调用"知识库目录更新接口"更新到目录中
 func (s *docService) CreateDoc(ctx context.Context, bookID any, request *CreateDocRequest, opts ...RequestOption) (*Doc, *Response, error) {
-	bid, err := parseID(bookID)
+	repo, err := repoPath(bookID)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	req, err := s.client.NewRequest(ctx, http.MethodPost, fmt.Sprintf("repos/%s/docs", bid), request, opts)
+	req, err := s.client.NewRequest(ctx, http.MethodPost, repo+"/docs", request, opts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -141,17 +140,17 @@ func (s *docService) CreateDoc(ctx context.Context, bookID any, request *CreateD
 // bookID: 知识库 ID 或 命名空间(group_login/book_slug)
 // docID: 文档 ID 或 slug
 func (s *docService) GetDoc(ctx context.Context, bookID, docID any, opts ...RequestOption) (*Doc, *Response, error) {
-	bid, err := parseID(bookID)
+	repo, err := repoPath(bookID)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	did, err := parseID(docID)
+	did, err := pathID(docID)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	req, err := s.client.NewRequest(ctx, http.MethodGet, fmt.Sprintf("repos/%s/docs/%s", bid, did), nil, opts)
+	req, err := s.client.NewRequest(ctx, http.MethodGet, repo+"/docs/"+did, nil, opts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -181,12 +180,12 @@ type CreateDocRequest struct {
 
 // GetTOCs 获取目录
 func (s *docService) GetTOCs(ctx context.Context, bookID any, opts ...RequestOption) ([]*TOC, *Response, error) {
-	bid, err := parseID(bookID)
+	repo, err := repoPath(bookID)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	req, err := s.client.NewRequest(ctx, http.MethodGet, fmt.Sprintf("repos/%s/toc", bid), nil, opts)
+	req, err := s.client.NewRequest(ctx, http.MethodGet, repo+"/toc", nil, opts)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -48,8 +48,22 @@ func WithRetryableHTTPClientBackoff(backoff retryablehttp.Backoff) RetryableHTTP
 func NewRetryableHTTPClient(opts ...RetryableHTTPClientOption) *http.Client {
 	retryClient := retryablehttp.NewClient()
 	retryClient.Logger = nil
+	retryClient.ErrorHandler = retryablehttp.PassthroughErrorHandler
 	for _, opt := range opts {
 		opt(retryClient)
 	}
 	return retryClient.StandardClient()
+}
+
+type readRetryTransport struct {
+	reads http.RoundTripper
+}
+
+func (t readRetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	switch req.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return t.reads.RoundTrip(req)
+	default:
+		return http.DefaultTransport.RoundTrip(req)
+	}
 }

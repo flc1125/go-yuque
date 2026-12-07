@@ -2,6 +2,7 @@ package yuque
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 )
 
@@ -11,23 +12,7 @@ type statisticService struct {
 
 // GetGroupStatistics 团队.汇总统计数据
 func (s *statisticService) GetGroupStatistics(ctx context.Context, login any, opts ...RequestOption) (*GetGroupStatisticsResponse, *Response, error) {
-	lid, err := pathID(login)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	req, err := s.client.NewRequest(ctx, http.MethodGet, "groups/"+lid+"/statistics", nil, opts)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	var response GetGroupStatisticsResponse
-	resp, err := s.client.Do(req, &response)
-	if err != nil {
-		return nil, resp, err
-	}
-
-	return &response, resp, nil
+	return getGroupStatistic[*GetGroupStatisticsResponse](ctx, s.client, login, "", nil, opts)
 }
 
 type GetGroupStatisticsResponse struct {
@@ -76,6 +61,125 @@ type GetGroupStatisticsResponse struct {
 	TableCount             int     `json:"table_count,omitempty"`
 }
 
-// 团队.成员统计数据
-// 团队.知识库统计数据
-// 团队.文档统计数据
+// UnmarshalJSON accepts quoted statistics while preserving the public numeric fields.
+func (s *GetGroupStatisticsResponse) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for key, raw := range fields {
+		// All fields except the business date are numeric.
+		if key == "bizdate" || len(raw) == 0 || raw[0] != '"' {
+			continue
+		}
+		var number json.Number
+		if err := json.Unmarshal(raw, &number); err == nil && number != "" {
+			fields[key] = json.RawMessage(number)
+		}
+	}
+	normalized, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	type groupStatistics GetGroupStatisticsResponse
+	return json.Unmarshal(normalized, (*groupStatistics)(s))
+}
+
+type StatisticRange int
+
+const (
+	StatisticRangeAll     StatisticRange = 0
+	StatisticRange30Days  StatisticRange = 30
+	StatisticRange365Days StatisticRange = 365
+)
+
+type StatisticSortOrder string
+
+const (
+	StatisticSortAscending  StatisticSortOrder = "asc"
+	StatisticSortDescending StatisticSortOrder = "desc"
+)
+
+// GetStatisticsRequest filters and sorts a paginated team-statistics report.
+type GetStatisticsRequest struct {
+	Name      string             `url:"name,omitempty"`
+	Range     *StatisticRange    `url:"range,omitempty"`
+	Page      *int               `url:"page,omitempty"`
+	Limit     *int               `url:"limit,omitempty"`
+	SortField string             `url:"sortField,omitempty"`
+	SortOrder StatisticSortOrder `url:"sortOrder,omitempty"`
+}
+
+// GetDocStatisticsRequest can restrict the report to a single knowledge repository.
+type GetDocStatisticsRequest struct {
+	GetStatisticsRequest
+	BookID *int64 `url:"bookId,omitempty"`
+}
+
+type GetGroupMemberStatisticsResponse struct {
+	Members []*MemberStatistics
+	Total   int
+}
+
+type GetGroupBookStatisticsResponse struct {
+	Books []*BookStatistics
+	Total int
+}
+
+type GetGroupDocStatisticsResponse struct {
+	Docs  []*DocStatistics
+	Total int
+}
+
+// GetGroupMemberStatistics returns a team's paginated member statistics.
+// SortField accepts write_doc_count, write_count, read_count, and like_count.
+func (s *statisticService) GetGroupMemberStatistics(ctx context.Context, group any, request *GetStatisticsRequest, opts ...RequestOption) (*GetGroupMemberStatisticsResponse, *Response, error) {
+	type result struct {
+		Members oneOrMany[*MemberStatistics] `json:"members"`
+		Total   int                          `json:"total"`
+	}
+	data, resp, err := getGroupStatistic[result](ctx, s.client, group, "/members", request, opts)
+	if err != nil {
+		return nil, resp, err
+	}
+	return &GetGroupMemberStatisticsResponse{Members: data.Members, Total: data.Total}, resp, nil
+}
+
+// GetGroupBookStatistics returns a team's paginated knowledge repository statistics.
+// SortField accepts content_updated_at_ms, word_count, post_count, read_count, like_count,
+// watch_count, and comment_count.
+func (s *statisticService) GetGroupBookStatistics(ctx context.Context, group any, request *GetStatisticsRequest, opts ...RequestOption) (*GetGroupBookStatisticsResponse, *Response, error) {
+	type result struct {
+		Books oneOrMany[*BookStatistics] `json:"books"`
+		Total int                        `json:"total"`
+	}
+	data, resp, err := getGroupStatistic[result](ctx, s.client, group, "/books", request, opts)
+	if err != nil {
+		return nil, resp, err
+	}
+	return &GetGroupBookStatisticsResponse{Books: data.Books, Total: data.Total}, resp, nil
+}
+
+// GetGroupDocStatistics returns a team's paginated document statistics.
+// SortField accepts content_updated_at, word_count, read_count, like_count,
+// comment_count, and created_at.
+func (s *statisticService) GetGroupDocStatistics(ctx context.Context, group any, request *GetDocStatisticsRequest, opts ...RequestOption) (*GetGroupDocStatisticsResponse, *Response, error) {
+	type result struct {
+		Docs  oneOrMany[*DocStatistics] `json:"docs"`
+		Total int                       `json:"total"`
+	}
+	data, resp, err := getGroupStatistic[result](ctx, s.client, group, "/docs", request, opts)
+	if err != nil {
+		return nil, resp, err
+	}
+	return &GetGroupDocStatisticsResponse{Docs: data.Docs, Total: data.Total}, resp, nil
+}
+
+func getGroupStatistic[T any](ctx context.Context, client *Client, group any, suffix string, request any, opts []RequestOption) (T, *Response, error) {
+	id, err := pathID(group)
+	if err != nil {
+		var zero T
+		return zero, nil, err
+	}
+	return execute[T](ctx, client, http.MethodGet, "groups/"+id+"/statistics"+suffix, request, opts)
+}

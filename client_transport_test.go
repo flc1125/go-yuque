@@ -17,7 +17,7 @@ import (
 func TestClient_ValidatesOptions(t *testing.T) {
 	tests := []struct {
 		name string
-		opt  ClientOption
+		opt  Option
 	}{
 		{"relative base URL", WithBaseURL("api/v2/")},
 		{"malformed URL escape", WithBaseURL("https://example.invalid/api%zz")},

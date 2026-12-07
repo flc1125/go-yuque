@@ -1,6 +1,7 @@
 package yuque
 
 import (
+	"errors"
 	"net/http"
 )
 
@@ -24,6 +25,9 @@ func WithRequestHeaders(headers map[string]string) RequestOption {
 
 func WithRequestHeaderFunc(fn func(http.Header)) RequestOption {
 	return func(req *http.Request) error {
+		if fn == nil {
+			return errors.New("request header callback is required")
+		}
 		fn(req.Header)
 		return nil
 	}

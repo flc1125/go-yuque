@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -112,6 +113,9 @@ func (c *Client) newRequest(ctx context.Context, method, path string, data any, 
 
 	// Apply request options
 	for _, opt := range opts {
+		if opt == nil {
+			return nil, errors.New("nil request option")
+		}
 		if err := opt(req); err != nil {
 			return nil, err
 		}

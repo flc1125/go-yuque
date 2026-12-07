@@ -1,6 +1,7 @@
 package yuque
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -84,6 +85,7 @@ type readRetryTransport struct {
 func newReadRetryTransport(base http.RoundTripper, policy RetryPolicy) readRetryTransport {
 	client := retryablehttp.NewClient()
 	client.Logger = nil
+	client.CheckRetry = checkReadRetry
 	client.ErrorHandler = retryablehttp.PassthroughErrorHandler
 	client.RetryMax = policy.MaxRetries
 	client.RetryWaitMin = policy.MinWait
@@ -94,6 +96,21 @@ func newReadRetryTransport(base http.RoundTripper, policy RetryPolicy) readRetry
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return readRetryTransport{reads: &retryablehttp.RoundTripper{Client: client}, direct: base}
+}
+
+func checkReadRetry(ctx context.Context, response *http.Response, err error) (bool, error) {
+	shouldRetry, checkErr := retryablehttp.DefaultRetryPolicy(ctx, response, err)
+	deadline, hasDeadline := ctx.Deadline()
+	if !shouldRetry || response == nil || !hasDeadline {
+		return shouldRetry, checkErr
+	}
+
+	// A zero fallback measures only the server's Retry-After delay.
+	wait := retryablehttp.DefaultBackoff(0, 0, 0, response)
+	if wait > 0 && wait >= time.Until(deadline) {
+		return false, nil
+	}
+	return shouldRetry, checkErr
 }
 
 func (t readRetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {

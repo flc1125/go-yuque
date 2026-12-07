@@ -176,6 +176,30 @@ func TestClient_ReturnsLastRateLimitResponseAfterRetries(t *testing.T) {
 	assert.Equal(t, "0", response.Header.Get("Retry-After"))
 }
 
+func TestClient_ReturnsRateLimitResponseWhenRetryAfterExceedsTimeout(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+		fmt.Fprint(w, `{"code":"rate_limited","message":"rate limit exceeded"}`) //nolint:errcheck
+	}))
+	t.Cleanup(server.Close)
+	client, err := NewClient(apiToken, WithBaseURL(server.URL), WithTimeout(2*time.Second))
+	require.NoError(t, err)
+
+	result, response, err := client.Users.Ping(t.Context())
+	var apiErr *APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Nil(t, result)
+	assert.Equal(t, int32(1), calls.Load())
+	assert.Equal(t, http.StatusTooManyRequests, apiErr.StatusCode)
+	assert.Equal(t, "rate_limited", apiErr.Code)
+	require.NotNil(t, response)
+	assert.Equal(t, http.StatusTooManyRequests, response.StatusCode)
+	assert.Equal(t, "60", response.Header.Get("Retry-After"))
+}
+
 func TestClient_UsesConfiguredTimeout(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()

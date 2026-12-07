@@ -21,7 +21,9 @@ func (r *Response) meta() *Meta {
 }
 
 type Meta struct {
-	Total int `json:"total,omitempty"`
+	Total    int `json:"total,omitempty"`
+	PageNo   int `json:"pageNo,omitempty"`
+	PageSize int `json:"pageSize,omitempty"`
 }
 
 // RawBody represents a raw body.

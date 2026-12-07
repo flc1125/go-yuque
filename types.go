@@ -4,11 +4,12 @@ package yuque
 type DocType string
 
 const (
-	DocTypeDoc    DocType = "Doc"    // 普通文档
-	DocTypeSheet  DocType = "Sheet"  // 表格
-	DocTypeThread DocType = "Thread" // 话题
-	DocTypeBoard  DocType = "Board"  // 图集
-	DocTypeTable  DocType = "Table"  // 数据表
+	DocTypeDoc     DocType = "Doc"     // 普通文档
+	DocTypeSheet   DocType = "Sheet"   // 表格
+	DocTypeThread  DocType = "Thread"  // 话题
+	DocTypeBoard   DocType = "Board"   // 图集
+	DocTypeTable   DocType = "Table"   // 数据表
+	DocTypeHTMLDoc DocType = "HtmlDoc" // HTML 文档
 )
 
 // AccessType 文档/知识库公开性:公开性 (0:私密, 1:公开, 2:企业内公开)

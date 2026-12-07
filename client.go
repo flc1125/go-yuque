@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/url"
-	"strings"
+	"time"
 
 	"github.com/google/go-querystring/query"
 )
@@ -17,10 +18,6 @@ const (
 	defaultBaseURL   = "https://www.yuque.com/api/v2/"
 	defaultUserAgent = "go-yuque"
 )
-
-var defaultHTTPClient = &http.Client{
-	Transport: readRetryTransport{reads: NewRetryableHTTPClient().Transport},
-}
 
 type Client struct {
 	// baseURL for API requests.
@@ -48,26 +45,27 @@ type Client struct {
 
 // NewClient returns a new Yuque API client authenticated with a token.
 func NewClient(token string, opts ...ClientOption) (*Client, error) {
-	return newClient(append(opts, WithToken(token))...)
-}
-
-func newClient(opts ...ClientOption) (*Client, error) {
-	c := &Client{
-		userAgent:  defaultUserAgent,
-		httpClient: defaultHTTPClient,
+	config := clientConfig{
+		userAgent: defaultUserAgent,
+		retry:     RetryPolicy{MaxRetries: 4, MinWait: time.Second, MaxWait: 30 * time.Second},
+	}
+	if err := WithBaseURL(defaultBaseURL)(&config); err != nil {
+		return nil, err
 	}
 	for _, opt := range opts {
-		if err := opt(c); err != nil {
+		if opt == nil {
+			return nil, fmt.Errorf("nil client option")
+		}
+		if err := opt(&config); err != nil {
 			return nil, err
 		}
 	}
-
-	// setup
-	if err := c.setup(); err != nil {
-		return nil, err
+	c := &Client{
+		baseURL:    config.baseURL,
+		token:      token,
+		userAgent:  config.userAgent,
+		httpClient: config.makeHTTPClient(),
 	}
-
-	// services
 	c.UserService = &userService{c}
 	c.GroupService = &groupService{c}
 	c.SearchService = &searchService{c}
@@ -76,41 +74,10 @@ func newClient(opts ...ClientOption) (*Client, error) {
 	c.NoteService = &noteService{c}
 	c.BoardService = &boardService{c}
 	c.StatisticService = &statisticService{c}
-
 	return c, nil
 }
 
-// setup sets up the client for API requests.
-func (c *Client) setup() error {
-	if c.baseURL == nil {
-		if err := c.setBaseURL(defaultBaseURL); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// setBaseURL sets the base URL for API requests to a custom endpoint.
-func (c *Client) setBaseURL(urlStr string) error {
-	baseURL, err := url.Parse(urlStr)
-	if err != nil {
-		return err
-	}
-
-	if !strings.HasSuffix(baseURL.Path, "/") {
-		baseURL.Path += "/"
-		if baseURL.RawPath != "" {
-			baseURL.RawPath += "/"
-		}
-	}
-
-	c.baseURL = baseURL
-
-	return nil
-}
-
-func (c *Client) NewRequest(ctx context.Context, method, path string, data any, opts []RequestOption) (*http.Request, error) { //nolint:lll
+func (c *Client) newRequest(ctx context.Context, method, path string, data any, opts []RequestOption) (*http.Request, error) {
 	u := *c.baseURL
 	unescaped, err := url.PathUnescape(path)
 	if err != nil {
@@ -172,44 +139,53 @@ func (c *Client) NewRequest(ctx context.Context, method, path string, data any, 
 	return req, nil
 }
 
-func (c *Client) Do(req *http.Request, v any) (*Response, error) {
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
+func (c *Client) do(req *http.Request, result any) (*Response, error) {
+	httpResponse, err := c.httpClient.Do(req)
+	if httpResponse == nil {
 		return nil, err
 	}
-	defer resp.Body.Close()              //nolint:errcheck
-	defer io.Copy(io.Discard, resp.Body) //nolint:errcheck
-
-	var rawBody RawBody
-	result := &Response{Response: resp, rawBody: &rawBody}
-	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return result, decodeErrorResponse(resp, &rawBody)
+	response := &Response{StatusCode: httpResponse.StatusCode, Header: httpResponse.Header}
+	if err != nil {
+		return response, err
 	}
-	if resp.StatusCode == http.StatusNoContent {
-		return result, nil
-	}
+	defer httpResponse.Body.Close()                     //nolint:errcheck
+	defer io.CopyN(io.Discard, httpResponse.Body, 4096) //nolint:errcheck
 
-	if err := json.NewDecoder(resp.Body).Decode(&rawBody); err != nil {
-		return result, err
+	if response.StatusCode == http.StatusNoContent && result == nil {
+		return response, nil
 	}
 
-	if v != nil {
-		if err := json.Unmarshal(rawBody.Data, v); err != nil {
-			return result, err
+	var body envelope
+	decodeErr := json.NewDecoder(httpResponse.Body).Decode(&body)
+	response.Meta = body.Meta
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return response, body.apiError(response.StatusCode, decodeErr)
+	}
+	if decodeErr != nil {
+		return response, fmt.Errorf("%w: %w", ErrInvalidResponse, decodeErr)
+	}
+	if body.Success != nil && !*body.Success {
+		return response, body.apiError(response.StatusCode, nil)
+	}
+	if result != nil {
+		if len(body.Data) == 0 || bytes.Equal(body.Data, []byte("null")) {
+			return response, fmt.Errorf("%w: missing data", ErrInvalidResponse)
+		}
+		if err := json.Unmarshal(body.Data, result); err != nil {
+			return response, fmt.Errorf("%w: decode data: %w", ErrInvalidResponse, err)
 		}
 	}
-
-	return result, nil
+	return response, nil
 }
 
 func execute[T any](ctx context.Context, client *Client, method, path string, data any, opts []RequestOption) (T, *Response, error) {
 	var result T
-	req, err := client.NewRequest(ctx, method, path, data, opts)
+	req, err := client.newRequest(ctx, method, path, data, opts)
 	if err != nil {
 		return result, nil, err
 	}
 
-	resp, err := client.Do(req, &result)
+	resp, err := client.do(req, &result)
 	if err != nil {
 		var zero T
 		return zero, resp, err

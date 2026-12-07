@@ -78,5 +78,5 @@ func (s *searchService) Search(ctx context.Context, request *SearchRequest, opts
 	if err != nil {
 		return nil, resp, err
 	}
-	return &SearchResponse{Results: results, Meta: resp.meta()}, resp, nil
+	return &SearchResponse{Results: results, Meta: resp.Meta}, resp, nil
 }

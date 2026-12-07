@@ -67,8 +67,6 @@ type CreateNoteResponse struct {
 	ID      int64  `json:"id"`
 	Slug    string `json:"slug"`
 	NoteURL string `json:"note_url"`
-	// Success is the flag from the response envelope.
-	Success bool `json:"-"`
 }
 
 type UpdateNoteRequest struct {
@@ -97,14 +95,7 @@ func (s *noteService) CreateNote(ctx context.Context, request *CreateNoteRequest
 	if request == nil {
 		return nil, nil, errors.New("note creation request is required")
 	}
-	note, resp, err := execute[CreateNoteResponse](ctx, s.client, http.MethodPost, "notes", request, opts)
-	if err != nil {
-		return nil, resp, err
-	}
-	if resp.rawBody.Success != nil {
-		note.Success = *resp.rawBody.Success
-	}
-	return &note, resp, nil
+	return execute[*CreateNoteResponse](ctx, s.client, http.MethodPost, "notes", request, opts)
 }
 
 // UpdateNote updates a short note's source, HTML, abstract, and optional status.

@@ -98,7 +98,7 @@ func (s *docService) GetDocs(ctx context.Context, bookID any, request *GetDocsRe
 	}
 
 	var total int
-	if meta := resp.meta(); meta != nil {
+	if meta := resp.Meta; meta != nil {
 		total = meta.Total
 	}
 

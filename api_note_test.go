@@ -45,7 +45,6 @@ func TestNoteService_Routes(t *testing.T) {
 	created, _, err := service.CreateNote(ctx, &CreateNoteRequest{Body: "# Title"})
 	require.NoError(t, err)
 	assert.Equal(t, page.Notes[0].ID, created.ID)
-	assert.True(t, created.Success)
 
 	note, _, err := service.GetNote(ctx, created.ID)
 	require.NoError(t, err)

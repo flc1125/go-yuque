@@ -32,6 +32,33 @@ type RawBody struct {
 	Message string          `json:"info,omitempty"`
 }
 
+func decodeErrorResponse(resp *http.Response, rawBody *RawBody) *ErrorResponse {
+	var envelope struct {
+		RawBody
+		Message string `json:"message"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
+		return &ErrorResponse{response: resp, err: err}
+	}
+
+	*rawBody = envelope.RawBody
+	if rawBody.Status == 0 {
+		rawBody.Status = resp.StatusCode
+	}
+	if rawBody.Message == "" {
+		rawBody.Message = envelope.Message
+	}
+	if rawBody.Message == "" {
+		rawBody.Message = http.StatusText(resp.StatusCode)
+	}
+
+	return &ErrorResponse{
+		response: resp,
+		rawBody:  rawBody,
+		err:      errors.New(rawBody.Message),
+	}
+}
+
 // ErrorResponse represents a yuque error response.
 type ErrorResponse struct {
 	response *http.Response

@@ -12,18 +12,7 @@ type userService struct {
 
 // Hello 心跳
 func (s *userService) Hello(ctx context.Context, opts ...RequestOption) (*HelloResponse, *Response, error) {
-	req, err := s.client.NewRequest(ctx, http.MethodGet, "hello", nil, opts)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	response := new(HelloResponse)
-	resp, err := s.client.Do(req, response)
-	if err != nil {
-		return nil, resp, err
-	}
-
-	return response, resp, nil
+	return execute[*HelloResponse](ctx, s.client, http.MethodGet, "hello", nil, opts)
 }
 
 type HelloResponse struct {
@@ -32,18 +21,7 @@ type HelloResponse struct {
 
 // GetUser 获取当前 Token 的用户详情
 func (s *userService) GetUser(ctx context.Context, opts ...RequestOption) (*User, *Response, error) {
-	req, err := s.client.NewRequest(ctx, http.MethodGet, "user", nil, opts)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	response := new(User)
-	resp, err := s.client.Do(req, response)
-	if err != nil {
-		return nil, resp, err
-	}
-
-	return response, resp, nil
+	return execute[*User](ctx, s.client, http.MethodGet, "user", nil, opts)
 }
 
 type User struct {

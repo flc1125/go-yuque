@@ -155,6 +155,67 @@ func TestClient_WithRequestOption(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
+func TestClient_PreservesHTTPResponse(t *testing.T) {
+	tests := []struct {
+		name    string
+		status  int
+		body    string
+		wantErr string
+	}{
+		{"empty success", http.StatusNoContent, "", ""},
+		{"HTML error", http.StatusForbidden, "<html>Forbidden</html>", "status code: 403"},
+		{"rate limit", http.StatusTooManyRequests, `{"message":"try later"}`, "try later"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("X-RateLimit-Remaining", "0")
+				w.WriteHeader(tt.status)
+				if tt.body != "" {
+					fmt.Fprint(w, tt.body) //nolint:errcheck
+				}
+			}))
+			t.Cleanup(server.Close)
+			client, err := NewClient(apiToken, WithBaseURL(server.URL),
+				WithHTTPClient(NewRetryableHTTPClient(WithRetryableHTTPClientRetryMax(0))))
+			require.NoError(t, err)
+			req, err := client.NewRequest(ctx, http.MethodGet, "test", nil, nil)
+			require.NoError(t, err)
+
+			resp, err := client.Do(req, new(HelloResponse))
+			require.NotNil(t, resp)
+			assert.Equal(t, tt.status, resp.StatusCode)
+			assert.Equal(t, "0", resp.Header.Get("X-RateLimit-Remaining"))
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+			assert.True(t, IsErrorResponse(err))
+		})
+	}
+}
+
+func TestClient_DefaultTransportDoesNotRetryWrites(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+	client, err := NewClient(apiToken, WithBaseURL(server.URL))
+	require.NoError(t, err)
+
+	// A retry would outlive the context and replace the response with a timeout error.
+	requestCtx, cancel := context.WithTimeout(ctx, time.Second)
+	t.Cleanup(cancel)
+	req, err := client.NewRequest(requestCtx, http.MethodPost, "test", struct{}{}, nil)
+	require.NoError(t, err)
+
+	resp, err := client.Do(req, nil)
+	assert.True(t, IsErrorResponse(err))
+	require.NotNil(t, resp)
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
 func mustParseTime(t *testing.T, s string) time.Time {
 	ts, err := time.Parse(time.RFC3339, s)
 	require.NoError(t, err)

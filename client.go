@@ -37,6 +37,7 @@ type Client struct {
 
 	// Services provide access to the different parts of the Yuque API.
 	UserService      *userService
+	RepoService      *repoService
 	DocService       *docService
 	StatisticService *statisticService
 }
@@ -64,6 +65,7 @@ func newClient(opts ...ClientOption) (*Client, error) {
 
 	// services
 	c.UserService = &userService{c}
+	c.RepoService = &repoService{c}
 	c.DocService = &docService{c}
 	c.StatisticService = &statisticService{c}
 

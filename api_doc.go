@@ -9,7 +9,34 @@ import (
 	"time"
 )
 
-type DocService struct {
+// DocService manages documents and their version history.
+type DocService interface {
+	// List returns a page of documents in a repository.
+	List(ctx context.Context, repository RepoRef, options *ListDocsOptions, opts ...RequestOption) (*Page[*Document], *Response, error)
+
+	// Create creates a document. Use Repos.UpdateTOC to add it to the table of contents.
+	Create(ctx context.Context, repository RepoRef, request CreateDocRequest, opts ...RequestOption) (*Document, *Response, error)
+
+	// Get fetches a document in a repository with optional table pagination.
+	Get(ctx context.Context, repository RepoRef, document DocRef, request *GetDocOptions, opts ...RequestOption) (*Document, *Response, error)
+
+	// GetByID fetches document details without a repository identifier.
+	GetByID(ctx context.Context, docID int64, request *GetDocOptions, opts ...RequestOption) (*Document, *Response, error)
+
+	// Update applies the supplied fields to a document.
+	Update(ctx context.Context, repository RepoRef, document DocRef, request *UpdateDocRequest, opts ...RequestOption) (*Document, *Response, error)
+
+	// Delete deletes a document in the specified repository.
+	Delete(ctx context.Context, repository RepoRef, document DocRef, opts ...RequestOption) (*Document, *Response, error)
+
+	// ListVersions returns up to 100 published versions, newest first.
+	ListVersions(ctx context.Context, docID int64, opts ...RequestOption) (*Page[*DocVersion], *Response, error)
+
+	// GetVersion returns the content of an individual published version.
+	GetVersion(ctx context.Context, versionID int64, opts ...RequestOption) (*DocVersionDetail, *Response, error)
+}
+
+type docService struct {
 	client *Client
 }
 
@@ -85,8 +112,7 @@ type DocTag struct {
 	UpdatedAt time.Time `json:"updated_at,omitzero"`
 }
 
-// List returns a page of documents in a repository.
-func (s *DocService) List(ctx context.Context, repository RepoRef, options *ListDocsOptions, opts ...RequestOption) (*Page[*Document], *Response, error) {
+func (s *docService) List(ctx context.Context, repository RepoRef, options *ListDocsOptions, opts ...RequestOption) (*Page[*Document], *Response, error) {
 	path, err := repository.path()
 	if err != nil {
 		return nil, nil, err
@@ -119,8 +145,7 @@ type ListDocsOptions struct {
 	OptionalProperties *string `url:"optional_properties,omitempty"`
 }
 
-// Create creates a document. Use Repos.UpdateTOC to add it to the table of contents.
-func (s *DocService) Create(ctx context.Context, repository RepoRef, request CreateDocRequest, opts ...RequestOption) (*Document, *Response, error) {
+func (s *docService) Create(ctx context.Context, repository RepoRef, request CreateDocRequest, opts ...RequestOption) (*Document, *Response, error) {
 	path, err := repository.path()
 	if err != nil {
 		return nil, nil, err
@@ -134,8 +159,7 @@ type GetDocOptions struct {
 	PageSize *int `url:"page_size,omitempty"`
 }
 
-// Get fetches a document in a repository with optional table pagination.
-func (s *DocService) Get(ctx context.Context, repository RepoRef, document DocRef, request *GetDocOptions, opts ...RequestOption) (*Document, *Response, error) {
+func (s *docService) Get(ctx context.Context, repository RepoRef, document DocRef, request *GetDocOptions, opts ...RequestOption) (*Document, *Response, error) {
 	path, err := docPath(repository, document)
 	if err != nil {
 		return nil, nil, err
@@ -143,8 +167,7 @@ func (s *DocService) Get(ctx context.Context, repository RepoRef, document DocRe
 	return execute[*Document](ctx, s.client, http.MethodGet, path, request, opts)
 }
 
-// GetByID fetches document details without a repository identifier.
-func (s *DocService) GetByID(ctx context.Context, docID int64, request *GetDocOptions, opts ...RequestOption) (*Document, *Response, error) {
+func (s *docService) GetByID(ctx context.Context, docID int64, request *GetDocOptions, opts ...RequestOption) (*Document, *Response, error) {
 	id, err := numericSegment(docID)
 	if err != nil {
 		return nil, nil, err
@@ -152,8 +175,7 @@ func (s *DocService) GetByID(ctx context.Context, docID int64, request *GetDocOp
 	return execute[*Document](ctx, s.client, http.MethodGet, "repos/docs/"+id, request, opts)
 }
 
-// Update applies the supplied fields to a document.
-func (s *DocService) Update(ctx context.Context, repository RepoRef, document DocRef, request *UpdateDocRequest, opts ...RequestOption) (*Document, *Response, error) {
+func (s *docService) Update(ctx context.Context, repository RepoRef, document DocRef, request *UpdateDocRequest, opts ...RequestOption) (*Document, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("document update request is required")
 	}
@@ -164,8 +186,7 @@ func (s *DocService) Update(ctx context.Context, repository RepoRef, document Do
 	return execute[*Document](ctx, s.client, http.MethodPut, path, request, opts)
 }
 
-// Delete deletes a document in the specified repository.
-func (s *DocService) Delete(ctx context.Context, repository RepoRef, document DocRef, opts ...RequestOption) (*Document, *Response, error) {
+func (s *docService) Delete(ctx context.Context, repository RepoRef, document DocRef, opts ...RequestOption) (*Document, *Response, error) {
 	path, err := docPath(repository, document)
 	if err != nil {
 		return nil, nil, err

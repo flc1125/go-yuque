@@ -5,12 +5,31 @@ import (
 	"net/http"
 )
 
-type StatisticsService struct {
+// StatisticsService retrieves team and resource statistics.
+type StatisticsService interface {
+	// Summary 团队.汇总统计数据
+	Summary(ctx context.Context, group AccountRef, opts ...RequestOption) (*GroupStatistics, *Response, error)
+
+	// ListMembers returns a page of team member statistics.
+	// SortField accepts write_doc_count, write_count, read_count, and like_count.
+	ListMembers(ctx context.Context, group AccountRef, options *ListStatisticsOptions, opts ...RequestOption) (*Page[*MemberStatistics], *Response, error)
+
+	// ListRepos returns a page of team repository statistics.
+	// SortField accepts content_updated_at_ms, word_count, post_count, read_count,
+	// like_count, watch_count, and comment_count.
+	ListRepos(ctx context.Context, group AccountRef, options *ListStatisticsOptions, opts ...RequestOption) (*Page[*RepositoryStatistics], *Response, error)
+
+	// ListDocs returns a page of team document statistics.
+	// SortField accepts content_updated_at, word_count, read_count, like_count,
+	// comment_count, and created_at.
+	ListDocs(ctx context.Context, group AccountRef, options *ListDocStatisticsOptions, opts ...RequestOption) (*Page[*DocStatistics], *Response, error)
+}
+
+type statisticsService struct {
 	client *Client
 }
 
-// Summary 团队.汇总统计数据
-func (s *StatisticsService) Summary(ctx context.Context, group AccountRef, opts ...RequestOption) (*GroupStatistics, *Response, error) {
+func (s *statisticsService) Summary(ctx context.Context, group AccountRef, opts ...RequestOption) (*GroupStatistics, *Response, error) {
 	return getGroupStatistic[*GroupStatistics](ctx, s.client, group, "", nil, opts)
 }
 
@@ -97,9 +116,7 @@ type ListDocStatisticsOptions struct {
 	RepoID *int64 `url:"bookId,omitempty"`
 }
 
-// ListMembers returns a page of team member statistics.
-// SortField accepts write_doc_count, write_count, read_count, and like_count.
-func (s *StatisticsService) ListMembers(ctx context.Context, group AccountRef, options *ListStatisticsOptions, opts ...RequestOption) (*Page[*MemberStatistics], *Response, error) {
+func (s *statisticsService) ListMembers(ctx context.Context, group AccountRef, options *ListStatisticsOptions, opts ...RequestOption) (*Page[*MemberStatistics], *Response, error) {
 	type result struct {
 		Members oneOrMany[*MemberStatistics] `json:"members"`
 		Total   *int                         `json:"total"`
@@ -111,10 +128,7 @@ func (s *StatisticsService) ListMembers(ctx context.Context, group AccountRef, o
 	return statisticPage([]*MemberStatistics(data.Members), data.Total, resp), resp, nil
 }
 
-// ListRepos returns a page of team repository statistics.
-// SortField accepts content_updated_at_ms, word_count, post_count, read_count,
-// like_count, watch_count, and comment_count.
-func (s *StatisticsService) ListRepos(ctx context.Context, group AccountRef, options *ListStatisticsOptions, opts ...RequestOption) (*Page[*RepositoryStatistics], *Response, error) {
+func (s *statisticsService) ListRepos(ctx context.Context, group AccountRef, options *ListStatisticsOptions, opts ...RequestOption) (*Page[*RepositoryStatistics], *Response, error) {
 	type result struct {
 		Books oneOrMany[*RepositoryStatistics] `json:"books"`
 		Total *int                             `json:"total"`
@@ -126,10 +140,7 @@ func (s *StatisticsService) ListRepos(ctx context.Context, group AccountRef, opt
 	return statisticPage([]*RepositoryStatistics(data.Books), data.Total, resp), resp, nil
 }
 
-// ListDocs returns a page of team document statistics.
-// SortField accepts content_updated_at, word_count, read_count, like_count,
-// comment_count, and created_at.
-func (s *StatisticsService) ListDocs(ctx context.Context, group AccountRef, options *ListDocStatisticsOptions, opts ...RequestOption) (*Page[*DocStatistics], *Response, error) {
+func (s *statisticsService) ListDocs(ctx context.Context, group AccountRef, options *ListDocStatisticsOptions, opts ...RequestOption) (*Page[*DocStatistics], *Response, error) {
 	type result struct {
 		Docs  oneOrMany[*DocStatistics] `json:"docs"`
 		Total *int                      `json:"total"`

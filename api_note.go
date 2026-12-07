@@ -9,7 +9,22 @@ import (
 	"time"
 )
 
-type NoteService struct {
+// NoteService manages short notes.
+type NoteService interface {
+	// List returns pinned and ordinary notes for the current user.
+	List(ctx context.Context, request *ListNotesOptions, opts ...RequestOption) (*NotePage, *Response, error)
+
+	// Get fetches a short note by ID.
+	Get(ctx context.Context, noteID int64, opts ...RequestOption) (*Note, *Response, error)
+
+	// Create creates a short note from Markdown.
+	Create(ctx context.Context, request CreateNoteRequest, opts ...RequestOption) (*CreateNoteResponse, *Response, error)
+
+	// Update updates a short note's source, HTML, abstract, and optional status.
+	Update(ctx context.Context, noteID int64, request *UpdateNoteRequest, opts ...RequestOption) (*Note, *Response, error)
+}
+
+type noteService struct {
 	client *Client
 }
 
@@ -77,8 +92,7 @@ type UpdateNoteRequest struct {
 	Status   *int   `json:"status,omitempty"`
 }
 
-// List returns pinned and ordinary notes for the current user.
-func (s *NoteService) List(ctx context.Context, request *ListNotesOptions, opts ...RequestOption) (*NotePage, *Response, error) {
+func (s *noteService) List(ctx context.Context, request *ListNotesOptions, opts ...RequestOption) (*NotePage, *Response, error) {
 	type result struct {
 		Pinned  []*Note `json:"pin_notes"`
 		Notes   []*Note `json:"notes"`
@@ -93,8 +107,7 @@ func (s *NoteService) List(ctx context.Context, request *ListNotesOptions, opts 
 	return &NotePage{Page: *page, Pinned: data.Pinned}, resp, nil
 }
 
-// Get fetches a short note by ID.
-func (s *NoteService) Get(ctx context.Context, noteID int64, opts ...RequestOption) (*Note, *Response, error) {
+func (s *noteService) Get(ctx context.Context, noteID int64, opts ...RequestOption) (*Note, *Response, error) {
 	id, err := numericSegment(noteID)
 	if err != nil {
 		return nil, nil, err
@@ -102,13 +115,11 @@ func (s *NoteService) Get(ctx context.Context, noteID int64, opts ...RequestOpti
 	return execute[*Note](ctx, s.client, http.MethodGet, "notes/"+id, nil, opts)
 }
 
-// Create creates a short note from Markdown.
-func (s *NoteService) Create(ctx context.Context, request CreateNoteRequest, opts ...RequestOption) (*CreateNoteResponse, *Response, error) {
+func (s *noteService) Create(ctx context.Context, request CreateNoteRequest, opts ...RequestOption) (*CreateNoteResponse, *Response, error) {
 	return execute[*CreateNoteResponse](ctx, s.client, http.MethodPost, "notes", request, opts)
 }
 
-// Update updates a short note's source, HTML, abstract, and optional status.
-func (s *NoteService) Update(ctx context.Context, noteID int64, request *UpdateNoteRequest, opts ...RequestOption) (*Note, *Response, error) {
+func (s *noteService) Update(ctx context.Context, noteID int64, request *UpdateNoteRequest, opts ...RequestOption) (*Note, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("note update request is required")
 	}

@@ -6,12 +6,23 @@ import (
 	"time"
 )
 
-type UserService struct {
+// UserService handles token checks and user lookups.
+type UserService interface {
+	// Ping 心跳
+	Ping(ctx context.Context, opts ...RequestOption) (*HelloResponse, *Response, error)
+
+	// Me 获取当前 Token 的用户详情
+	Me(ctx context.Context, opts ...RequestOption) (*User, *Response, error)
+
+	// ListGroups lists the teams to which the given user belongs.
+	ListGroups(ctx context.Context, user AccountRef, request *ListMembershipOptions, opts ...RequestOption) (*Page[*Group], *Response, error)
+}
+
+type userService struct {
 	client *Client
 }
 
-// Ping 心跳
-func (s *UserService) Ping(ctx context.Context, opts ...RequestOption) (*HelloResponse, *Response, error) {
+func (s *userService) Ping(ctx context.Context, opts ...RequestOption) (*HelloResponse, *Response, error) {
 	return execute[*HelloResponse](ctx, s.client, http.MethodGet, "hello", nil, opts)
 }
 
@@ -19,8 +30,7 @@ type HelloResponse struct {
 	Message string `json:"message,omitempty"`
 }
 
-// Me 获取当前 Token 的用户详情
-func (s *UserService) Me(ctx context.Context, opts ...RequestOption) (*User, *Response, error) {
+func (s *userService) Me(ctx context.Context, opts ...RequestOption) (*User, *Response, error) {
 	return execute[*User](ctx, s.client, http.MethodGet, "user", nil, opts)
 }
 

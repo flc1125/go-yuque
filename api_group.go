@@ -8,7 +8,19 @@ import (
 	"time"
 )
 
-type GroupService struct {
+// GroupService manages team memberships.
+type GroupService interface {
+	// ListMembers lists a team's members and their roles.
+	ListMembers(ctx context.Context, group AccountRef, request *ListMembershipOptions, opts ...RequestOption) (*Page[*GroupMember], *Response, error)
+
+	// UpdateMember changes the role of a team member.
+	UpdateMember(ctx context.Context, group, user AccountRef, request *UpdateGroupMemberRequest, opts ...RequestOption) (*GroupMember, *Response, error)
+
+	// DeleteMember removes a user from a team.
+	DeleteMember(ctx context.Context, group, user AccountRef, opts ...RequestOption) (*DeleteGroupMemberResponse, *Response, error)
+}
+
+type groupService struct {
 	client *Client
 }
 
@@ -54,8 +66,7 @@ type ListMembershipOptions struct {
 	Offset *int       `url:"offset,omitempty"`
 }
 
-// ListGroups lists the teams to which the given user belongs.
-func (s *UserService) ListGroups(ctx context.Context, user AccountRef, request *ListMembershipOptions, opts ...RequestOption) (*Page[*Group], *Response, error) {
+func (s *userService) ListGroups(ctx context.Context, user AccountRef, request *ListMembershipOptions, opts ...RequestOption) (*Page[*Group], *Response, error) {
 	id, err := user.segment()
 	if err != nil {
 		return nil, nil, err
@@ -67,8 +78,7 @@ func (s *UserService) ListGroups(ctx context.Context, user AccountRef, request *
 	return pageOf([]*Group(items), resp), resp, nil
 }
 
-// ListMembers lists a team's members and their roles.
-func (s *GroupService) ListMembers(ctx context.Context, group AccountRef, request *ListMembershipOptions, opts ...RequestOption) (*Page[*GroupMember], *Response, error) {
+func (s *groupService) ListMembers(ctx context.Context, group AccountRef, request *ListMembershipOptions, opts ...RequestOption) (*Page[*GroupMember], *Response, error) {
 	id, err := group.segment()
 	if err != nil {
 		return nil, nil, err
@@ -89,8 +99,7 @@ func (r *DeleteGroupMemberResponse) UnmarshalJSON(data []byte) error {
 	return decodeNumericFields(data, (*response)(r))
 }
 
-// UpdateMember changes the role of a team member.
-func (s *GroupService) UpdateMember(ctx context.Context, group, user AccountRef, request *UpdateGroupMemberRequest, opts ...RequestOption) (*GroupMember, *Response, error) {
+func (s *groupService) UpdateMember(ctx context.Context, group, user AccountRef, request *UpdateGroupMemberRequest, opts ...RequestOption) (*GroupMember, *Response, error) {
 	if request == nil {
 		return nil, nil, errors.New("group member update request is required")
 	}
@@ -104,8 +113,7 @@ func (s *GroupService) UpdateMember(ctx context.Context, group, user AccountRef,
 	return execute[*GroupMember](ctx, s.client, http.MethodPut, path, request, opts)
 }
 
-// DeleteMember removes a user from a team.
-func (s *GroupService) DeleteMember(ctx context.Context, group, user AccountRef, opts ...RequestOption) (*DeleteGroupMemberResponse, *Response, error) {
+func (s *groupService) DeleteMember(ctx context.Context, group, user AccountRef, opts ...RequestOption) (*DeleteGroupMemberResponse, *Response, error) {
 	path, err := groupMemberPath(group, user)
 	if err != nil {
 		return nil, nil, err

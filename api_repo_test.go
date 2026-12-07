@@ -14,24 +14,24 @@ func TestRepoService_OwnerRoutes(t *testing.T) {
 	tests := []struct {
 		name   string
 		path   string
-		list   func(*RepoService, *ListReposOptions) (*Page[*Repository], *Response, error)
-		create func(*RepoService, CreateRepoRequest) (*Repository, *Response, error)
+		list   func(RepoService, *ListReposOptions) (*Page[*Repository], *Response, error)
+		create func(RepoService, CreateRepoRequest) (*Repository, *Response, error)
 	}{
 		{
 			name: "personal", path: "/users/17/repos",
-			list: func(s *RepoService, query *ListReposOptions) (*Page[*Repository], *Response, error) {
+			list: func(s RepoService, query *ListReposOptions) (*Page[*Repository], *Response, error) {
 				return s.ListForUser(ctx, AccountByID(17), query)
 			},
-			create: func(s *RepoService, input CreateRepoRequest) (*Repository, *Response, error) {
+			create: func(s RepoService, input CreateRepoRequest) (*Repository, *Response, error) {
 				return s.CreateForUser(ctx, AccountByID(17), input)
 			},
 		},
 		{
 			name: "team", path: "/groups/team/repos",
-			list: func(s *RepoService, query *ListReposOptions) (*Page[*Repository], *Response, error) {
+			list: func(s RepoService, query *ListReposOptions) (*Page[*Repository], *Response, error) {
 				return s.ListForGroup(ctx, AccountByLogin("team"), query)
 			},
-			create: func(s *RepoService, input CreateRepoRequest) (*Repository, *Response, error) {
+			create: func(s RepoService, input CreateRepoRequest) (*Repository, *Response, error) {
 				return s.CreateForGroup(ctx, AccountByLogin("team"), input)
 			},
 		},

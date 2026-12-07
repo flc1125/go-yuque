@@ -30,8 +30,7 @@ type DocVersionDetail struct {
 	Diff     string    `json:"diff"`
 }
 
-// ListVersions returns up to 100 published versions, newest first.
-func (s *DocService) ListVersions(ctx context.Context, docID int64, opts ...RequestOption) (*Page[*DocVersion], *Response, error) {
+func (s *docService) ListVersions(ctx context.Context, docID int64, opts ...RequestOption) (*Page[*DocVersion], *Response, error) {
 	if docID <= 0 {
 		return nil, nil, errors.New("document ID must be positive")
 	}
@@ -41,8 +40,7 @@ func (s *DocService) ListVersions(ctx context.Context, docID int64, opts ...Requ
 	return listPage[*DocVersion](ctx, s.client, "doc_versions", request, opts)
 }
 
-// GetVersion returns the content of an individual published version.
-func (s *DocService) GetVersion(ctx context.Context, versionID int64, opts ...RequestOption) (*DocVersionDetail, *Response, error) {
+func (s *docService) GetVersion(ctx context.Context, versionID int64, opts ...RequestOption) (*DocVersionDetail, *Response, error) {
 	id, err := numericSegment(versionID)
 	if err != nil {
 		return nil, nil, err

@@ -65,6 +65,39 @@ func TestBoardService_Routes(t *testing.T) {
 	assert.Zero(t, updated.Board.Summary.CellCount)
 }
 
+func TestBoardService_RequiresResourceID(t *testing.T) {
+	client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("invalid board request reached the server: %s %s", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+
+	document := BoardDocument{DocID: 42}
+	for _, tt := range []struct {
+		name   string
+		get    *GetBoardRequest
+		update *UpdateBoardRequest
+	}{
+		{"nil request", nil, nil},
+		{
+			name:   "empty resource ID",
+			get:    &GetBoardRequest{BoardDocument: document},
+			update: &UpdateBoardRequest{BoardDocument: document, Text: new("- Root")},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			result, response, err := client.Boards.Get(t.Context(), tt.get)
+			require.ErrorContains(t, err, "board resource ID is required")
+			assert.Nil(t, result)
+			assert.Nil(t, response)
+
+			result, response, err = client.Boards.Update(t.Context(), tt.update)
+			require.ErrorContains(t, err, "board resource ID is required")
+			assert.Nil(t, result)
+			assert.Nil(t, response)
+		})
+	}
+}
+
 func TestBoardService_ValidatesExclusiveFields(t *testing.T) {
 	var service boardService
 	_, _, err := service.Get(ctx, &GetBoardRequest{

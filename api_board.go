@@ -50,7 +50,9 @@ func (d BoardDocument) validateDocument() error {
 
 type GetBoardRequest struct {
 	BoardDocument
-	Source string `url:"src"`
+
+	// ResourceID is the raw board resource ID returned in Board.Resource.ID.
+	ResourceID string `url:"resource_id"`
 }
 
 type CreateBoardRequest struct {
@@ -62,7 +64,9 @@ type CreateBoardRequest struct {
 
 type UpdateBoardRequest struct {
 	BoardDocument
-	Source string `json:"src"`
+
+	// ResourceID is the raw board resource ID returned in Board.Resource.ID.
+	ResourceID string `json:"resource_id"`
 	// Supply Text for the textual DSL or DSL for a JSON object.
 	Text *string         `json:"text,omitempty"`
 	DSL  json.RawMessage `json:"dsl,omitempty"`
@@ -101,8 +105,8 @@ type BoardSummary struct {
 }
 
 func (s *boardService) Get(ctx context.Context, request *GetBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
-	if request == nil || request.Source == "" {
-		return nil, nil, errors.New("board src is required")
+	if request == nil || request.ResourceID == "" {
+		return nil, nil, errors.New("board resource ID is required")
 	}
 	if err := request.validateDocument(); err != nil {
 		return nil, nil, err
@@ -130,8 +134,8 @@ func (s *boardService) Create(ctx context.Context, request *CreateBoardRequest, 
 }
 
 func (s *boardService) Update(ctx context.Context, request *UpdateBoardRequest, opts ...RequestOption) (*BoardResponse, *Response, error) {
-	if request == nil || request.Source == "" {
-		return nil, nil, errors.New("board src is required")
+	if request == nil || request.ResourceID == "" {
+		return nil, nil, errors.New("board resource ID is required")
 	}
 	if err := request.validateDocument(); err != nil {
 		return nil, nil, err

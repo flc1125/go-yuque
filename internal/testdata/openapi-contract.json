@@ -4,6 +4,9 @@
   "providedSHA256": "fd030bef79b8a13c011c55326f2d5610c6e2bf7da40d8a7fef882d0953835ecd",
   "cliSpec": "https://github.com/yuque/yuque-open-cli/blob/f7c1a0031ec459e2791567425f440b1841d836f8/spec/yuque-openapi.yaml",
   "cliSHA256": "f69afdd53530e6438604731a083e97fc5e6c0ca226ab5b1250ee91a9a148eb59",
+  "productionOverrides": {
+    "/api/v2/yfm/boards": "Production uses resource_id for the GET query parameter and the PUT body field. The pinned CLI specification calls the field src."
+  },
   "operations": {
     "DELETE /api/v2/groups/{login}/users/{id}": {},
     "DELETE /api/v2/repos/{book_id}": {},
@@ -34,7 +37,7 @@
     "GET /api/v2/user": {},
     "GET /api/v2/users/{id}/groups": {"query": ["offset", "role"]},
     "GET /api/v2/users/{login}/repos": {"query": ["filterByAbility", "limit", "offset", "type"]},
-    "GET /api/v2/yfm/boards": {"query": ["doc_id", "resource_type", "src", "url"], "requiredQuery": ["resource_type", "src"]},
+    "GET /api/v2/yfm/boards": {"query": ["doc_id", "resource_id", "resource_type", "url"], "requiredQuery": ["resource_id", "resource_type"]},
     "POST /api/v2/groups/{login}/repos": {"body": ["description", "enhancedPrivacy", "name", "public", "slug"], "requiredBody": ["name", "slug"]},
     "POST /api/v2/notes": {"body": ["body"], "requiredBody": ["body"]},
     "POST /api/v2/repos/{book_id}/docs": {"body": ["body", "format", "public", "slug", "title"], "requiredBody": ["body"]},
@@ -49,6 +52,6 @@
     "PUT /api/v2/repos/{group_login}/{book_slug}": {"body": ["description", "name", "public", "slug", "toc"]},
     "PUT /api/v2/repos/{group_login}/{book_slug}/docs/{id}": {"body": ["body", "format", "public", "slug", "title"]},
     "PUT /api/v2/repos/{group_login}/{book_slug}/toc": {"body": ["action", "action_mode", "doc_id", "doc_ids", "node_uuid", "open_window", "target_uuid", "title", "type", "url", "visible"], "requiredBody": ["action"]},
-    "PUT /api/v2/yfm/boards": {"body": ["doc_id", "dsl", "src", "text", "url"], "requiredBody": ["src"]}
+    "PUT /api/v2/yfm/boards": {"body": ["doc_id", "dsl", "resource_id", "text", "url"], "requiredBody": ["resource_id"]}
   }
 }

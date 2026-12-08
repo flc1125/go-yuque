@@ -261,9 +261,9 @@ func checkExtensionRoutes(ctx context.Context, c *yuque.Client, v *contractVerif
 
 	doc := yuque.BoardDocument{DocID: 17}
 	v.expect("GET", "/yfm/boards", "/yfm/boards", `{}`)
-	v.checkResult(c.Boards.Get(ctx, &yuque.GetBoardRequest{BoardDocument: doc, Source: "board"}))
+	v.checkResult(c.Boards.Get(ctx, &yuque.GetBoardRequest{BoardDocument: doc, ResourceID: "board"}))
 	v.expect("POST", "/yfm/boards", "/yfm/boards", `{}`)
 	v.checkResult(c.Boards.Create(ctx, &yuque.CreateBoardRequest{BoardDocument: doc, Type: yuque.BoardTypeMindMap, DSL: "Root"}))
 	v.expect("PUT", "/yfm/boards", "/yfm/boards", `{}`)
-	v.checkResult(c.Boards.Update(ctx, &yuque.UpdateBoardRequest{BoardDocument: doc, Source: "board", Text: new("Root")}))
+	v.checkResult(c.Boards.Update(ctx, &yuque.UpdateBoardRequest{BoardDocument: doc, ResourceID: "board", Text: new("Root")}))
 }
